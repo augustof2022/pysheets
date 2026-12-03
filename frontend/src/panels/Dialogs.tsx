@@ -10,6 +10,7 @@ import { DocsDialog } from "./Docs";
 import { GoogleDialog } from "./GoogleDialog";
 import { LinkDialog } from "./LinkDialog";
 import { MatchDialog } from "./MatchDialog";
+import { KeepFormatDialog, SaveAsDialog } from "./SaveDialogs";
 
 export function Shell({ title, sub, children, footer, wide }: { title: string; sub?: string; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean }) {
   useEffect(() => {
@@ -55,8 +56,11 @@ function humanSize(n: number) {
   return `${n.toFixed(n < 10 && i ? 1 : 0)} ${u[i]}`;
 }
 
+/** File kinds that can be opened as the workbook itself (Save then writes back to the file). */
+const OPENABLE = new Set(["excel", "csv", "parquet", "json"]);
+
 export function ImportDialog() {
-  const props = useApp((s) => s.dialogProps) as { paths?: string[] };
+  const props = useApp((s) => s.dialogProps) as { paths?: string[]; open?: boolean };
   const [paths, setPaths] = useState<string[]>(props.paths || []);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [uploading, setUploading] = useState<number | null>(null);
@@ -65,7 +69,12 @@ export function ImportDialog() {
   const [tables, setTables] = useState<Set<string>>(new Set());
   const [sql, setSql] = useState("");
   const [drag, setDrag] = useState(false);
+  // "open": the file becomes the workbook (Save keeps its format); "add": its data is added as new tabs
+  const [mode, setMode] = useState<"open" | "add">(props.open ? "open" : "add");
   const fileRef = useRef<HTMLInputElement>(null);
+  // only on desktop: in the browser the file is an uploaded copy, so there is nothing to save back to
+  const canOpen = DESKTOP && paths.length === 1 && !!preview && OPENABLE.has(preview.kind);
+  const opening = canOpen && mode === "open";
 
   useEffect(() => {
     if (!paths.length) return;
@@ -101,8 +110,31 @@ export function ImportDialog() {
     else if (res?.paths?.length) setPaths(res.paths);
   };
 
+  const doOpen = async () => {
+    const info = useApp.getState().info;
+    if (info?.dirty && !window.confirm("Discard unsaved changes and open this file?")) return;
+    const options: Record<string, unknown> = {};
+    if (preview?.kind === "csv") {
+      if (header !== null) options.header = header;
+      if (delim) options.delimiter = delim;
+    }
+    if (preview?.kind === "excel") {
+      if (!tables.size) return toast("Choose at least one worksheet", "error");
+      options.sheets = [...tables];
+      if (header !== null) options.header = header;
+    }
+    closeDialog();
+    const r = await call<{ path: string | null; sheets: string[] }>("workbook.open_file", { path: paths[0], options }, { label: `Opening ${paths[0].split(/[\\/]/).pop()}` });
+    if (!r) return;
+    useApp.setState({ perSheet: {} });
+    A.invalidate();
+    if (r.sheets[0]) selectSheet(r.sheets[0]);
+    toast(r.path ? "Opened — Save keeps the original file format" : "Opened — some worksheets were left out, so Save asks where to save", "success");
+  };
+
   const doImport = async () => {
     if (!paths.length) return;
+    if (opening) return doOpen();
     closeDialog();
     let first: string | undefined;
     for (const [i, path] of paths.entries()) {
@@ -152,7 +184,7 @@ export function ImportDialog() {
             Cancel
           </button>
           <button className="btn primary" disabled={!paths.length || uploading !== null} onClick={doImport}>
-            Import{paths.length > 1 ? ` ${paths.length} files` : ""}
+            {opening ? "Open" : `Import${paths.length > 1 ? ` ${paths.length} files` : ""}`}
           </button>
         </>
       }
@@ -201,6 +233,23 @@ export function ImportDialog() {
         </div>
       ) : (
         <div className="import-body">
+          {canOpen && (
+            <div className="open-mode">
+              <div className="seg">
+                <button className={mode === "open" ? "on" : ""} onClick={() => setMode("open")}>
+                  Open as workbook
+                </button>
+                <button className={mode === "add" ? "on" : ""} onClick={() => setMode("add")}>
+                  Add as new tabs
+                </button>
+              </div>
+              <small>
+                {mode === "open"
+                  ? "Replaces what's open. Save writes back to this file in its own format."
+                  : "Adds the data to this workbook as new tabs. The original file is left untouched."}
+              </small>
+            </div>
+          )}
           {paths.length > 1 && <div className="note">{paths.length} files selected — options apply to the first one; others import with defaults.</div>}
           {preview.kind === "csv" && (
             <div className="opt-row">
@@ -308,23 +357,44 @@ const FORMATS = [
 export function ExportDialog() {
   const props = useApp((s) => s.dialogProps) as { scope?: "sheet" | "all" };
   const sheet = currentSheet();
-  const nSheets = useApp((s) => s.info?.sheets.length ?? 1);
+  const allSheets = useApp((s) => s.info?.sheets ?? []);
+  const nSheets = allSheets.length || 1;
   const [fmt, setFmt] = useState("xlsx");
-  const [scope, setScope] = useState<"sheet" | "all">(props.scope || "sheet");
+  const [scope, setScope] = useState<"sheet" | "pick" | "all">(props.scope || "sheet");
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(sheet ? [sheet.id] : []));
   const [visible, setVisible] = useState(false);
   const [url, setUrl] = useState("");
   const f = FORMATS.find((x) => x.id === fmt)!;
+  // tabs chosen by hand, kept in tab order
+  const pickedIds = allSheets.filter((s) => picked.has(s.id)).map((s) => s.id);
+  const many = scope === "all" ? nSheets > 1 : scope === "pick" ? pickedIds.length > 1 : false;
+
+  const togglePick = (id: string) => {
+    const s = new Set(picked);
+    if (s.has(id)) s.delete(id);
+    else s.add(id);
+    setPicked(s);
+  };
 
   const run = async () => {
     if (!sheet) return;
+    if (scope === "pick" && !pickedIds.length) return toast("Choose at least one tab", "error");
+    // a hand-picked single tab is just "this tab" for that tab
+    const target = scope === "pick" && pickedIds.length === 1 ? allSheets.find((s) => s.id === pickedIds[0]) ?? sheet : sheet;
+    const scopeArgs =
+      scope === "all"
+        ? { scope: "all", sheet: sheet.id }
+        : scope === "pick" && pickedIds.length > 1
+          ? { scope: "sheets", sheet: pickedIds[0], sheets: pickedIds }
+          : { scope: "sheet", sheet: target.id };
     if (fmt === "db") {
       if (!url.trim()) return toast("Enter a database URL", "error");
       closeDialog();
-      const r = await call<{ tables: string[] }>("io.sql_export", { url, scope, sheet: sheet.id }, { label: "Writing to database" });
+      const r = await call<{ tables: string[] }>("io.sql_export", { url, ...scopeArgs }, { label: "Writing to database" });
       if (r) toast(`Wrote ${r.tables.join(", ")}`, "success");
       return;
     }
-    const base = (scope === "all" ? useApp.getState().info?.title : sheet.name) || "export";
+    const base = (many ? useApp.getState().info?.title : target.name) || "export";
     const name = `${base.replace(/[\\/:*?"<>|]+/g, "_")}.${f.ext}`;
     let path: string | null = null;
     if (DESKTOP) {
@@ -336,16 +406,23 @@ export function ExportDialog() {
       path = res.result.path;
     }
     closeDialog();
-    const r = await call<{ files: string[] }>("io.export", { path, format: fmt, scope, sheet: sheet.id, options: { visible_only: visible } }, { label: `Exporting ${f.label}` });
+    const onlyVisible = visible && scopeArgs.scope === "sheet";
+    const r = await call<{ files: string[] }>("io.export", { path, format: fmt, ...scopeArgs, options: { visible_only: onlyVisible } }, { label: `Exporting ${f.label}` });
     if (!r) return;
     if (!DESKTOP) for (const file of r.files) triggerDownload(downloadUrl(file));
     toast(r.files.length > 1 ? `Exported ${r.files.length} files` : `Exported ${r.files[0].split(/[\\/]/).pop()}`, "success");
   };
 
+  const sub =
+    scope === "all"
+      ? `All ${nSheets} tabs`
+      : scope === "pick"
+        ? `${pickedIds.length} of ${nSheets} tabs selected`
+        : `Tab “${sheet?.name}” · ${sheet?.nrows.toLocaleString()} rows`;
   return (
     <Shell
       title="Export"
-      sub={scope === "all" ? `All ${nSheets} tabs` : `Tab “${sheet?.name}” · ${sheet?.nrows.toLocaleString()} rows`}
+      sub={sub}
       wide
       footer={
         <>
@@ -353,6 +430,11 @@ export function ExportDialog() {
             <button className={scope === "sheet" ? "on" : ""} onClick={() => setScope("sheet")}>
               This tab
             </button>
+            {nSheets > 1 && (
+              <button className={scope === "pick" ? "on" : ""} onClick={() => setScope("pick")}>
+                Choose tabs
+              </button>
+            )}
             <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>
               All tabs
             </button>
@@ -367,12 +449,29 @@ export function ExportDialog() {
           <button className="btn ghost" onClick={closeDialog}>
             Cancel
           </button>
-          <button className="btn primary" onClick={run}>
+          <button className="btn primary" disabled={scope === "pick" && !pickedIds.length} onClick={run}>
             Export {f.label}
           </button>
         </>
       }
     >
+      {scope === "pick" && (
+        <div className="table-pick export-tabs">
+          <div className="label">
+            Tabs to export
+            <button className="link" onClick={() => setPicked(new Set(picked.size === nSheets ? [] : allSheets.map((s) => s.id)))}>
+              {picked.size === nSheets ? "Clear" : "Select all"}
+            </button>
+          </div>
+          <div className="chips">
+            {allSheets.map((t) => (
+              <button key={t.id} className={`chip lg ${picked.has(t.id) ? "on" : ""}`} onClick={() => togglePick(t.id)}>
+                <Sheet size={13} /> {t.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="format-grid">
         {FORMATS.map((x) => (
           <button key={x.id} className={`format-card ${fmt === x.id ? "on" : ""}`} onClick={() => setFmt(x.id)}>
@@ -391,7 +490,8 @@ export function ExportDialog() {
           <small>Tables are created (or replaced) with one table per tab. Requires the matching database driver.</small>
         </div>
       )}
-      {fmt === "csv" && scope === "all" && <div className="note">Each tab is written to its own file next to the one you choose.</div>}
+      {["csv", "tsv", "parquet", "json"].includes(fmt) && many && <div className="note">Each tab is written to its own file next to the one you choose.</div>}
+      {fmt === "pysheets" && scope !== "all" && <div className="note">A PySheets file always contains the whole workbook.</div>}
     </Shell>
   );
 }
@@ -556,5 +656,7 @@ export function Dialogs() {
   if (d === "split") return <SplitDialog />;
   if (d === "google") return <GoogleDialog />;
   if (d === "match") return <MatchDialog />;
+  if (d === "keepformat") return <KeepFormatDialog />;
+  if (d === "saveas") return <SaveAsDialog />;
   return null;
 }

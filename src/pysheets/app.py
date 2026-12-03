@@ -23,6 +23,9 @@ def build_workbook(files: list[str]) -> Workbook:
         try:
             if f.lower().endswith(".pysheets"):
                 IO.open_workbook(wb, f)
+            elif len(files) == 1 and IO.detect_kind(f) not in ("sqlite", "duckdb"):
+                # e.g. an .xlsx double-clicked in Explorer: Save writes back to it as Excel
+                IO.open_file(wb, f)
             else:
                 IO.import_file(wb, f)
             opened = True

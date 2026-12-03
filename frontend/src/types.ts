@@ -125,6 +125,8 @@ export interface SheetInfo {
 export interface WorkbookInfo {
   title: string;
   path: string | null;
+  /** extension of the open file ("pysheets", "xlsx", "csv", …); Save writes this format */
+  format: string | null;
   dirty: boolean;
   version: number;
   can_undo: boolean;

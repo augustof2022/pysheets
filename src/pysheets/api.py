@@ -113,17 +113,30 @@ def _open(wb, p):
     return IO.open_workbook(wb, p["path"])
 
 
+@rpc("workbook.open_file")
+def _open_file(wb, p):
+    """Open an Excel / CSV / ... file as the workbook, so Save writes back to it."""
+    return IO.open_file(wb, p["path"], p.get("options"))
+
+
 @rpc("workbook.save")
 def _save(wb, p):
+    fmt = (p.get("format") or "").lower() or None
     path = p.get("path") or wb.path
     if not path:
         # no location chosen (e.g. browser mode): save into Documents/PySheets
         from .paths import safe_name, unique_path, workbooks_dir
 
-        path = str(unique_path(workbooks_dir(), safe_name(wb.title) + ".pysheets"))
-    if not path.lower().endswith(".pysheets"):
-        path += ".pysheets"
-    return IO.save_workbook(wb, path)
+        ext = {"excel": "xlsx"}.get(fmt or "", fmt or "pysheets")
+        path = str(unique_path(workbooks_dir(), f"{safe_name(wb.title)}.{ext}"))
+    if not fmt and not IO.save_format(path):
+        ext = os.path.splitext(path)[1].lower()
+        if ext in IO.EXCEL_EXT or ext in IO.CSV_EXT or ext in IO.JSON_EXT:
+            raise EngineError(
+                f"PySheets can't write {ext} files. Use Save As to choose Excel (.xlsx) or PySheets."
+            )
+        path += ".pysheets"  # no (or an unknown) extension: the native format
+    return IO.save_as(wb, path, fmt)
 
 
 @rpc("workbook.title")
@@ -470,7 +483,13 @@ def _io_import(wb, p):
 @rpc("io.export", mutates=False)
 def _io_export(wb, p):
     return IO.export(
-        wb, p["path"], p.get("format"), p.get("scope", "sheet"), p.get("sheet"), p.get("options")
+        wb,
+        p["path"],
+        p.get("format"),
+        p.get("scope", "sheet"),
+        p.get("sheet"),
+        p.get("options"),
+        sheet_ids=p.get("sheets"),
     )
 
 
@@ -487,7 +506,12 @@ def _io_sql_import(wb, p):
 @rpc("io.sql_export", mutates=False)
 def _io_sql_export(wb, p):
     return IO.export_sql_url(
-        wb, p["url"], p.get("scope", "sheet"), p.get("sheet"), p.get("if_exists", "replace")
+        wb,
+        p["url"],
+        p.get("scope", "sheet"),
+        p.get("sheet"),
+        p.get("if_exists", "replace"),
+        sheet_ids=p.get("sheets"),
     )
 
 

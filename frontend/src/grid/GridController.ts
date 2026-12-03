@@ -86,7 +86,8 @@ export interface GridCallbacks {
   onEditCommit(move?: "down" | "up" | "right" | "left" | null): boolean;
   isEditing(): boolean;
   canPickRef(): boolean;
-  onRefPick(rect: Rect, phase: "start" | "move" | "end"): void;
+  /** `extend` (Shift held): grow the reference just picked into a range instead of replacing it */
+  onRefPick(rect: Rect, phase: "start" | "move" | "end", extend?: boolean): void;
   onContextMenu(hit: Hit, clientX: number, clientY: number): void;
   onFilterButton(col: number, rect: DOMRect): void;
   onDropdown(r: number, c: number, rect: { x: number; y: number; w: number; h: number }): void;
@@ -735,7 +736,7 @@ export class GridController {
       if (this.cb.isEditing() && this.cb.canPickRef()) {
         // editing a formula: a column header inserts a whole-column reference (e.g. Sheet1!M:M)
         e.preventDefault();
-        this.cb.onRefPick({ r1: 0, c1: hit.c, r2: this.totalRows - 1, c2: hit.c }, "start");
+        this.cb.onRefPick({ r1: 0, c1: hit.c, r2: this.totalRows - 1, c2: hit.c }, "start", e.shiftKey);
         this.drag = { kind: "refcol", startX: e.clientX, startY: e.clientY, origin: { r: 0, c: hit.c } };
         return;
       }
@@ -755,7 +756,7 @@ export class GridController {
       if (this.cb.isEditing() && this.cb.canPickRef()) {
         // editing a formula: a row header inserts a whole-row reference (e.g. 5:5)
         e.preventDefault();
-        this.cb.onRefPick({ r1: hit.r, c1: 0, r2: hit.r, c2: this.totalCols - 1 }, "start");
+        this.cb.onRefPick({ r1: hit.r, c1: 0, r2: hit.r, c2: this.totalCols - 1 }, "start", e.shiftKey);
         this.drag = { kind: "refrow", startX: e.clientX, startY: e.clientY, origin: { r: hit.r, c: 0 } };
         return;
       }
@@ -775,7 +776,7 @@ export class GridController {
     if (this.cb.isEditing() && this.cb.canPickRef()) {
       e.preventDefault();
       const rect = { r1: hit.r, c1: hit.c, r2: hit.r, c2: hit.c };
-      this.cb.onRefPick(rect, "start");
+      this.cb.onRefPick(rect, "start", e.shiftKey);
       this.drag = { kind: "ref", startX: e.clientX, startY: e.clientY, origin: { r: hit.r, c: hit.c } };
       return;
     }

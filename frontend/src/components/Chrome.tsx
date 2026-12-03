@@ -58,6 +58,11 @@ export function TopBar() {
             }}
           >
             {info?.title || "Untitled spreadsheet"}
+            {info?.format && info.format !== "pysheets" && (
+              <span className="fmt-badge" title={`Save writes back to ${info.path}`}>
+                {info.format.toUpperCase()}
+              </span>
+            )}
             {info?.dirty && <span className="dirty-dot" title="Unsaved changes" />}
           </button>
         )}

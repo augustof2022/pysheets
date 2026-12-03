@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- **Shift+click ranges in formulas:** while typing a formula (FILTER, SUM, …), click a column header or cell, then Shift+click another to turn the reference into a range (`A:A` → `A:C`, `B2` → `B2:D6`). Shift+click used to replace the first reference with the new column.
+- **Export chosen tabs:** the Export dialog has **Choose tabs** next to This tab / All tabs. Pick any set of tabs and they go into one Excel / SQLite / DuckDB file (or one file per tab for CSV, TSV, Parquet, JSON).
+- **Excel and CSV files stay Excel and CSV:** File → Open on an .xlsx, .csv, .tsv, .parquet or .json file opens it as the workbook, and File → Save writes back to that file in the same format (the first Save asks once whether to keep the format, since formulas are written as values). A double-clicked file does the same. Save As lets you choose PySheets, Excel, CSV, TSV, Parquet or JSON. Files PySheets can't write (.xls, .xlsm) are saved as a copy through Save As. The title shows the file type (e.g. `XLSX`). To add a file's data to the open workbook instead, choose **Add as new tabs** in the open dialog.
+
 ## 0.5.4
 - **Sign in with Google works out of the box:** the Google dialog shows a single **Sign in with Google** button. Pick your own account and allow read-only access. You no longer need a credentials.json from someone else first. You can still use your own credentials.json, an existing script folder or a service-account key under "Other ways to sign in".
 - **Privacy policy and terms:** see [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md). PySheets only reads your sheets, keeps your login on your computer and sends nothing to anyone else.
