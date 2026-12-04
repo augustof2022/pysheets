@@ -5,6 +5,7 @@ from __future__ import annotations
 import bisect
 import copy
 import itertools
+import os
 import tempfile
 import threading
 from typing import Any
@@ -107,6 +108,8 @@ class Workbook:
         self.version = 0
         self.title = "Untitled spreadsheet"
         self.path: str | None = None
+        # how File > Save writes a non-native file back (e.g. the CSV delimiter it was read with)
+        self.save_options: dict = {}
         self.dirty = False
         self.progress: dict[str, Any] = {"active": False}
         self._cache: dict = {}
@@ -160,6 +163,8 @@ class Workbook:
         return {
             "title": self.title,
             "path": self.path,
+            # file type Save writes: "pysheets", "xlsx", "csv", ... (extension of the open file)
+            "format": os.path.splitext(self.path)[1].lstrip(".").lower() if self.path else None,
             "dirty": self.dirty,
             "version": self.version,
             "can_undo": bool(self.undo_stack),

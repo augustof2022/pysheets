@@ -43,7 +43,15 @@ function readTheme(): GridTheme {
 }
 
 // pick session while editing a formula: where the last inserted reference sits
-let pick: { start: number; end: number; sheet: string | null } | null = null;
+// `anchor` is where the pick began, so Shift+click (or a drag) extends from it into a range
+let pick: { start: number; end: number; sheet: string | null; anchor: Rect } | null = null;
+
+const unionRect = (a: Rect, b: Rect): Rect => ({
+  r1: Math.min(a.r1, b.r1),
+  c1: Math.min(a.c1, b.c1),
+  r2: Math.max(a.r2, b.r2),
+  c2: Math.max(a.c2, b.c2),
+});
 
 export default function Grid() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -87,7 +95,7 @@ export default function Grid() {
           const caret = ed.caret ?? ed.text.length;
           return (pick !== null && pick.end === caret) || canInsertRef(ed.text, caret);
         },
-        onRefPick(rect, phase) {
+        onRefPick(rect, phase, extend) {
           const ed = useApp.getState().editor;
           if (!ed) return;
           if (phase === "end") {
@@ -96,6 +104,14 @@ export default function Grid() {
           }
           const sh = currentSheet();
           const g2 = ctrl.current!;
+          const caret0 = ed.caret ?? ed.text.length;
+          // the reference just inserted is still under the caret on this tab: Shift+click / drag grows it
+          const live = !!pick && (phase === "move" || pick.end === caret0) && pick.sheet === (sh?.id ?? null);
+          let anchor = rect;
+          if (live && pick && (phase === "move" || extend)) {
+            anchor = pick.anchor;
+            rect = unionRect(anchor, rect);
+          }
           const full = rect.r1 === 0 && rect.r2 >= g2.totalRows - 1;
           const fullRow = !full && rect.c1 === 0 && rect.c2 >= g2.totalCols - 1;
           let label: string;
@@ -118,7 +134,7 @@ export default function Grid() {
             end = pick.end;
           }
           const text = ed.text.slice(0, start) + label + ed.text.slice(end);
-          pick = { start, end: start + label.length, sheet: sh?.id ?? null };
+          pick = { start, end: start + label.length, sheet: sh?.id ?? null, anchor };
           A.setEditorText(text, start + label.length);
         },
         onContextMenu(hit: Hit, x, y) {

@@ -209,6 +209,16 @@ kbd {
   background: var(--surface);
   width: 360px;
 }
+.fmt-badge {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  line-height: 1.4;
+}
 .dirty-dot {
   width: 6px;
   height: 6px;
@@ -1662,6 +1672,32 @@ select:focus,
   border-radius: 0 0 16px 16px;
 }
 .foot-note {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.dialog-text {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+}
+.dialog-text.muted {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.table-pick.export-tabs {
+  margin-bottom: 14px;
+}
+.table-pick .label .link {
+  margin-left: 10px;
+  font-size: 12px;
+}
+.open-mode {
+  margin-bottom: 12px;
+}
+.open-mode small {
+  display: block;
+  margin-top: 6px;
   color: var(--text-muted);
   font-size: 12px;
 }

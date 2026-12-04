@@ -24,6 +24,16 @@ JSON_EXT = {".json", ".ndjson", ".jsonl"}
 SQLITE_EXT = {".sqlite", ".sqlite3", ".db", ".db3"}
 DUCKDB_EXT = {".duckdb", ".ddb"}
 NATIVE_EXT = ".pysheets"
+# formats a workbook can be saved back to in place (File > Save keeps the file's format)
+SAVE_FORMATS = {
+    ".pysheets": "pysheets",
+    ".xlsx": "xlsx",
+    ".csv": "csv",
+    ".tsv": "tsv",
+    ".parquet": "parquet",
+    ".json": "json",
+}
+SINGLE_TAB_FORMATS = {"csv", "tsv", "parquet", "json"}
 EXCEL_MAX_ROWS = 1_048_576
 
 
@@ -549,6 +559,22 @@ def list_sql_url_tables(url: str) -> list[str]:
 # ------------------------------------------------------------------ export
 
 
+def _export_sheets(
+    wb: Workbook, scope: str, sheet_id: str | None, sheet_ids: list[str] | None = None
+) -> list[Sheet]:
+    """The tabs an export covers: all, an explicit list (kept in tab order), or one."""
+    if scope == "all":
+        return list(wb.sheets)
+    if sheet_ids:
+        wanted = set(sheet_ids)
+        for sid in wanted:
+            wb.sheet(sid)  # raises for an unknown tab
+        out = [sh for sh in wb.sheets if sh.id in wanted]
+        if out:
+            return out
+    return [wb.sheet(sheet_id or wb.sheets[0].id)]
+
+
 def _export_names(sh: Sheet) -> list[str]:
     from ..formula.refs import col_to_letters
 
@@ -609,10 +635,11 @@ def export(
     scope: str = "sheet",
     sheet_id: str | None = None,
     options: dict | None = None,
+    sheet_ids: list[str] | None = None,
 ) -> dict:
     options = options or {}
     fmt = (fmt or os.path.splitext(path)[1].lstrip(".")).lower()
-    sheets = wb.sheets if scope == "all" else [wb.sheet(sheet_id or wb.sheets[0].id)]
+    sheets = _export_sheets(wb, scope, sheet_id, sheet_ids)
     visible = bool(options.get("visible_only"))
     written = []
     with Progress(wb, f"Exporting {os.path.basename(path)}") as prog:
@@ -625,7 +652,13 @@ def export(
                 elif fmt == "json":
                     o = "FORMAT JSON, ARRAY true"
                 else:
-                    o = f"FORMAT CSV, HEADER, DELIMITER {lit(chr(9) if fmt == 'tsv' else options.get('delimiter', ','))}"
+                    header = options.get("header")
+                    if header is None:
+                        header = True
+                    elif header == "auto":  # saving a file that was opened without a header row
+                        header = any(c.name.strip() for c in sh.columns)
+                    delim = chr(9) if fmt == "tsv" else options.get("delimiter") or ","
+                    o = f"FORMAT CSV, HEADER {'true' if header else 'false'}, DELIMITER {lit(delim)}"
                 wb.con.execute(f"COPY ({sql}) TO {lit(out)} ({o})")
                 written.append(out)
         elif fmt in ("xlsx", "xlsm", "excel"):
@@ -933,14 +966,19 @@ def _export_sql_script(wb: Workbook, path: str, sheets: list[Sheet], visible: bo
 
 
 def export_sql_url(
-    wb: Workbook, url: str, scope: str = "sheet", sheet_id: str | None = None, if_exists: str = "replace"
+    wb: Workbook,
+    url: str,
+    scope: str = "sheet",
+    sheet_id: str | None = None,
+    if_exists: str = "replace",
+    sheet_ids: list[str] | None = None,
 ) -> dict:
     """Write sheets as tables into any SQLAlchemy database."""
     try:
         import sqlalchemy as sa
     except ImportError as e:
         raise EngineError("SQLAlchemy is not installed (pip install pysheets[sql])") from e
-    sheets = wb.sheets if scope == "all" else [wb.sheet(sheet_id or wb.sheets[0].id)]
+    sheets = _export_sheets(wb, scope, sheet_id, sheet_ids)
     engine = sa.create_engine(url)
     typemap = {"num": sa.Float, "str": sa.Text, "bool": sa.Boolean, "date": sa.Date, "ts": sa.DateTime}
     out = []
@@ -1005,9 +1043,111 @@ def save_workbook(wb: Workbook, path: str) -> dict:
         wb.con.execute(f"DETACH {alias}")
     os.replace(tmp, path)
     wb.path = path
+    wb.save_options = {}
     wb.title = _base_name(path)
     wb.dirty = False
     return {"path": path}
+
+
+def save_format(path: str) -> str | None:
+    """The format File > Save writes for ``path``, or None when it can't be written in place."""
+    return SAVE_FORMATS.get(os.path.splitext(path)[1].lower())
+
+
+def save_as(wb: Workbook, path: str, fmt: str | None = None) -> dict:
+    """Save the workbook to ``path`` in ``fmt`` (from the extension by default).
+
+    ``.pysheets`` keeps everything; Excel / CSV / Parquet / JSON hold the values, and the
+    workbook then remembers that file so the next Save writes the same format again."""
+    fmt = (fmt or save_format(path) or "").lower()
+    if fmt == "excel":
+        fmt = "xlsx"
+    if fmt not in SAVE_FORMATS.values():
+        ext = os.path.splitext(path)[1] or path
+        raise EngineError(
+            f"PySheets can't write {ext} files. Use Save As to choose Excel (.xlsx) or PySheets."
+        )
+    if fmt == "pysheets":
+        return save_workbook(wb, path)
+    if fmt in SINGLE_TAB_FORMATS and len(wb.sheets) > 1:
+        raise EngineError(
+            f"A {fmt.upper()} file holds a single tab and this workbook has {len(wb.sheets)}. "
+            "Use Save As to choose Excel or PySheets so every tab is kept."
+        )
+    root, ext = os.path.splitext(path)
+    tmp = f"{root}.pysheets-tmp{ext}"
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    options = dict(wb.save_options) if wb.path == path else {}
+    options.setdefault("header", "auto")
+    try:
+        export(wb, tmp, fmt, scope="all", options=options)
+        os.replace(tmp, path)  # never leave a half-written original behind
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    if wb.path != path:
+        wb.save_options = {}
+    wb.path = path
+    wb.title = _base_name(path)
+    wb.dirty = False
+    return {"path": path, "format": fmt}
+
+
+def open_file(wb: Workbook, path: str, options: dict | None = None) -> dict:
+    """Open any spreadsheet file as the workbook (replacing what is open).
+
+    Unlike an import, the workbook remembers the file: Save writes back to it in the same
+    format when PySheets can (xlsx, csv, tsv, parquet, json), otherwise Save asks where to
+    save it, offering the original folder and name."""
+    options = dict(options or {})
+    kind = options.get("kind") or detect_kind(path)
+    if kind == "native":
+        return open_workbook(wb, path)
+    if kind in ("sqlite", "duckdb"):
+        raise EngineError("Databases are imported as tabs: use Import instead")
+    if not os.path.exists(path):
+        raise EngineError(f"File not found: {path}")
+    save_opts: dict = {}
+    if kind == "csv":
+        sniff = _sniff(wb.con, path)
+        if options.get("header") is None and "header" in sniff:
+            options["header"] = sniff["header"]
+        delim = options.get("delimiter") or sniff.get("delimiter")
+        if delim:
+            save_opts["delimiter"] = delim
+    complete = True
+    if kind == "excel" and options.get("sheets"):
+        from python_calamine import CalamineWorkbook
+
+        names = CalamineWorkbook.from_path(path).sheet_names
+        complete = set(names) <= set(options["sheets"])
+    new_workbook(wb)
+    placeholder = wb.sheets[0]
+    placeholder.name = "\x00open"  # keep "Sheet1" free for the file's own first tab
+    try:
+        res = import_file(wb, path, options)
+    except Exception:
+        new_workbook(wb)
+        raise
+    if res.get("sheets") and placeholder in wb.sheets and len(wb.sheets) > 1:
+        wb.sheets.remove(placeholder)
+        wb.con.execute(f"DROP TABLE IF EXISTS {q(placeholder.table)}")
+        wb._drop_view(placeholder)
+    else:
+        placeholder.name = "Sheet1"
+    for e in wb.undo_stack + wb.redo_stack:
+        wb._drop_entry(e)
+    wb.undo_stack.clear()
+    wb.redo_stack.clear()
+    wb._pending = None
+    wb.title = _base_name(path)
+    # a partial Excel import must not overwrite the original (its other worksheets would be lost)
+    wb.path = path if complete else None
+    wb.save_options = save_opts if complete else {}
+    wb.dirty = False
+    wb.version += 1
+    return {"path": wb.path, "sheets": [s.id for s in wb.sheets], "opened": True}
 
 
 def _clean_meta(m: dict) -> dict:
@@ -1061,6 +1201,7 @@ def open_workbook(wb: Workbook, path: str) -> dict:
     wb.title = meta.get("title") or _base_name(path)
     wb.match_mode = meta.get("match_mode") or "smart"
     wb.path = path
+    wb.save_options = {}
     # scripts from a file stay disabled until the user enables them (they run code)
     mgr = wb.scripting
     for name in list(mgr.functions):
@@ -1097,5 +1238,6 @@ def new_workbook(wb: Workbook) -> dict:
     wb.undo_stack.clear()
     wb.title = "Untitled spreadsheet"
     wb.path = None
+    wb.save_options = {}
     wb.dirty = False
     return {"ok": True}
