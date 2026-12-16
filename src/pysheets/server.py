@@ -36,7 +36,7 @@ class AppServer(ThreadingHTTPServer):
         self.token = token
         self.web_dir = web_dir
         self.window = None  # pywebview window, when running as a desktop app
-        self.chrome = None  # our own title bar controls, when the window is frameless
+        self.chrome = None  # our own title bar controls (Windows desktop window)
         self._window_title: str | None = None
         self.upload_dir = Path(wb._tmpdir) / "uploads"
         self.upload_dir.mkdir(parents=True, exist_ok=True)
@@ -145,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
                 {
                     "token": self.server.token,
                     "desktop": self.server.window is not None,
-                    "frameless": self.server.chrome is not None,
+                    "frameless": bool(self.server.chrome and self.server.chrome.enabled),
                 }
             )
             data = data.replace(b"<head>", f"<head><script>window.__PYSHEETS__={cfg}</script>".encode(), 1)

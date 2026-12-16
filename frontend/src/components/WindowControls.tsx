@@ -2,15 +2,46 @@ import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { FRAMELESS, rpc } from "../api";
 
-// The desktop window on Windows is frameless: the header is the title bar. These pieces give
-// it what the system frame did: buttons, dragging the header to move, edges to resize.
+// In the Windows desktop app the header is the title bar: Windows' own title bar is hidden (the
+// window keeps its frame, so Windows still animates minimize, maximize and close). These pieces
+// give the header what the title bar did: buttons, dragging to move, edges to resize.
 
-let setMaxGlobal: ((m: boolean) => void) | null = null;
+let own = FRAMELESS; // the app hid the system title bar
+let maxState = false;
+const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((l) => l());
+
+/** Re-render when the title bar state (own / maximized) changes. */
+function useWindowState() {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const l = () => bump((x) => x + 1);
+    listeners.add(l);
+    return () => {
+      listeners.delete(l);
+    };
+  }, []);
+  return { own, maximized: maxState };
+}
+
+export function useOwnTitleBar() {
+  return useWindowState().own;
+}
 
 async function windowCall(method: string, params: Record<string, unknown> = {}) {
   try {
-    const { result } = await rpc<{ maximized?: boolean } | null>(method, params);
-    if (result && typeof result.maximized === "boolean") setMaxGlobal?.(result.maximized);
+    const { result } = await rpc<{ maximized?: boolean; own_title_bar?: boolean } | null>(method, params);
+    if (!result) return;
+    let changed = false;
+    if (typeof result.maximized === "boolean" && result.maximized !== maxState) {
+      maxState = result.maximized;
+      changed = true;
+    }
+    if (typeof result.own_title_bar === "boolean" && result.own_title_bar !== own) {
+      own = result.own_title_bar;
+      changed = true;
+    }
+    if (changed) notify();
   } catch {
     /* the window is closing */
   }
@@ -67,29 +98,37 @@ function track(kind: string, e: React.PointerEvent) {
 
 /** Pointer-down on the header: drag the window unless it was on something clickable. */
 export function headerPointerDown(e: React.PointerEvent) {
-  if (!FRAMELESS || e.button !== 0) return;
+  if (!own || e.button !== 0) return;
   if ((e.target as HTMLElement).closest("button, input, a, select, textarea, nav, [data-no-drag]")) return;
   e.preventDefault();
   track("move", e);
 }
 
 export function headerDoubleClick(e: React.MouseEvent) {
-  if (!FRAMELESS) return;
+  if (!own) return;
   if ((e.target as HTMLElement).closest("button, input, a, select, textarea, nav, [data-no-drag]")) return;
   toggleMaximize();
 }
 
 export function WindowButtons() {
-  const [max, setMax] = useState(false);
+  const { own: on, maximized: max } = useWindowState();
   useEffect(() => {
     if (!FRAMELESS) return;
-    setMaxGlobal = setMax;
     windowCall("window.state");
+    // the window can also be maximized or restored by Windows (Win+Up, the taskbar, a snap):
+    // keep the maximize / restore icon right
+    let t = 0;
+    const onResize = () => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => windowCall("window.state"), 120);
+    };
+    window.addEventListener("resize", onResize);
     return () => {
-      setMaxGlobal = null;
+      window.removeEventListener("resize", onResize);
+      window.clearTimeout(t);
     };
   }, []);
-  if (!FRAMELESS) return null;
+  if (!on) return null;
   return (
     <>
       <div className="win-buttons" data-no-drag>

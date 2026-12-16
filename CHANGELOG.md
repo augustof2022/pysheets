@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **Windows animations are back:** minimizing slides the window down into the taskbar, maximize and restore down animate between sizes, closing fades the window out, and clicking the taskbar button brings it back with the same animation. Windows draws these with its own easing. The header is still the only title bar. Maximize now uses Windows' own maximize, so Win+Up / Win+Down and the taskbar also work, and the maximize / restore icon follows them.
+
 ## 0.5.6
 - **One title bar:** on Windows the PySheets header is now the window's title bar. The extra Windows title bar above it is gone, and minimize, maximize and close sit at the top right next to the light/dark theme button. Drag the header (any empty part, or the logo) to move the window, double-click it to maximize or restore, and drag any edge or corner to resize. Maximize leaves the taskbar visible, and Close still asks about unsaved changes. Other systems keep their usual title bar.
 - **Filtered rows to a new tab or a file in one click:** while a filter is on, the bottom bar shows **Copy to new tab** and **Export** next to the row count. Copy to new tab puts the header and the rows the filter shows into a new tab right after this one (values, with the same column formats and widths), so there's no need for a FILTER formula and a pasted header. Export opens the Export dialog with **Only filtered rows** already on, for CSV, Excel, Parquet and the other formats. Both are also in the **Data** menu.

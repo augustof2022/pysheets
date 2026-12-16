@@ -2,14 +2,17 @@
 
     python packaging/smoke_window.py dist/PySheets/PySheets.exe
 
-Checks that the window has no system title bar, and that the header's own controls work:
-maximize fills the work area (not over the taskbar) and restores, dragging the header moves
-the window, dragging the left and bottom edges resizes it, and Close quits.
+Checks that the window keeps its system frame (so Windows animates minimize, maximize and
+close) but shows no system title bar (the page fills the whole window), and that the header's
+own controls work: maximize fills the work area (not over the taskbar) and restores, minimize
+goes to the taskbar and comes back, dragging the header moves the window, dragging the left
+and bottom edges resizes it, and Close quits.
 """
 
 from __future__ import annotations
 
 import ctypes
+import os
 import subprocess
 import sys
 import time
@@ -36,7 +39,18 @@ user32.SetForegroundWindow.argtypes = [wintypes.HWND]
 user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
 user32.MonitorFromWindow.restype = wintypes.HMONITOR
 
-WS_CAPTION = 0x00C00000
+WS_CAPTION, WS_SYSMENU, WS_THICKFRAME, WS_MINIMIZEBOX, WS_MAXIMIZEBOX = (
+    0x00C00000,
+    0x00080000,
+    0x00040000,
+    0x00020000,
+    0x00010000,
+)
+user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+user32.IsZoomed.argtypes = [wintypes.HWND]
+user32.IsIconic.argtypes = [wintypes.HWND]
+user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 LEFTDOWN, LEFTUP = 0x0002, 0x0004
 
 
@@ -87,6 +101,30 @@ def work_area(hwnd) -> tuple[int, int, int, int]:
     return w.left, w.top, w.right, w.bottom
 
 
+def client_on_screen(hwnd) -> tuple[int, int, int, int]:
+    """The page's area on screen (the client area)."""
+    c = wintypes.RECT()
+    user32.GetClientRect(hwnd, ctypes.byref(c))
+    pt = wintypes.POINT(0, 0)
+    user32.ClientToScreen(hwnd, ctypes.byref(pt))
+    return pt.x, pt.y, pt.x + c.right, pt.y + c.bottom
+
+
+def animations_on(hwnd) -> tuple[int, int]:
+    """(Windows' minimize/maximize animation setting, DWM transitions disabled for this window)."""
+
+    class ANIMATIONINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.UINT), ("iMinAnimate", ctypes.c_int)]
+
+    a = ANIMATIONINFO(ctypes.sizeof(ANIMATIONINFO), 0)
+    user32.SystemParametersInfoW(0x0048, ctypes.sizeof(a), ctypes.byref(a), 0)  # SPI_GETANIMATION
+    off = ctypes.c_int(0)
+    ctypes.WinDLL("dwmapi").DwmGetWindowAttribute(
+        wintypes.HWND(hwnd), 3, ctypes.byref(off), ctypes.sizeof(off)
+    )  # DWMWA_TRANSITIONS_FORCEDISABLED
+    return a.iMinAnimate, off.value
+
+
 def click(x: int, y: int):
     user32.SetCursorPos(int(x), int(y))
     time.sleep(0.2)
@@ -110,8 +148,116 @@ def near(a, b, tol=4) -> bool:
     return all(abs(p - q) <= tol for p, q in zip(a, b, strict=True))
 
 
+def snap(name: str) -> None:
+    """Print a PNG of the window to the log (base64 lines), to look at a failure."""
+    import base64
+    import struct
+    import zlib
+
+    h = HWND_MAIN[0]
+    left, top, right, bottom = rect(h)
+    w, hgt = right - left, bottom - top
+    gdi32 = ctypes.WinDLL("gdi32")
+    user32.GetDC.restype = wintypes.HDC
+    gdi32.CreateCompatibleDC.restype = wintypes.HDC
+    gdi32.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+    gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+    gdi32.BitBlt.argtypes = (
+        [wintypes.HDC] + [ctypes.c_int] * 4 + [wintypes.HDC, ctypes.c_int, ctypes.c_int, wintypes.DWORD]
+    )
+    gdi32.GetDIBits.argtypes = [
+        wintypes.HDC,
+        wintypes.HBITMAP,
+        wintypes.UINT,
+        wintypes.UINT,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.UINT,
+    ]
+    gdi32.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+    gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
+    screen = user32.GetDC(None)
+    mem = gdi32.CreateCompatibleDC(screen)
+    bmp = gdi32.CreateCompatibleBitmap(screen, w, hgt)
+    gdi32.SelectObject(mem, bmp)
+    gdi32.BitBlt(mem, 0, 0, w, hgt, screen, left, top, 0x00CC0020)  # SRCCOPY
+
+    class BITMAPINFOHEADER(ctypes.Structure):
+        _fields_ = [
+            ("biSize", wintypes.DWORD),
+            ("biWidth", ctypes.c_long),
+            ("biHeight", ctypes.c_long),
+            ("biPlanes", wintypes.WORD),
+            ("biBitCount", wintypes.WORD),
+            ("biCompression", wintypes.DWORD),
+            ("biSizeImage", wintypes.DWORD),
+            ("biXPelsPerMeter", ctypes.c_long),
+            ("biYPelsPerMeter", ctypes.c_long),
+            ("biClrUsed", wintypes.DWORD),
+            ("biClrImportant", wintypes.DWORD),
+        ]
+
+    bih = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), w, -hgt, 1, 32, 0, 0, 0, 0, 0, 0)
+    buf = ctypes.create_string_buffer(w * hgt * 4)
+    gdi32.GetDIBits(mem, bmp, 0, hgt, buf, ctypes.byref(bih), 0)
+    raw = buf.raw
+    rows = b"".join(
+        b"\x00"
+        + bytes(
+            c
+            for px in range(w)
+            for c in (raw[(y * w + px) * 4 + 2], raw[(y * w + px) * 4 + 1], raw[(y * w + px) * 4])
+        )
+        for y in range(hgt)
+    )
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, hgt, 8, 2, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
+    data = base64.b64encode(png).decode()
+    for i in range(0, len(data), 3000):
+        print(f"SNAP {name} {data[i : i + 3000]}", flush=True)
+
+
+HWND_MAIN = [0]
+user32.IsHungAppWindow.argtypes = [wintypes.HWND]
+user32.GetForegroundWindow.restype = wintypes.HWND
+
+
+def children() -> None:
+    """Print the window's child windows (class, visible, rect), to look at a failure."""
+    proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def cb(h, _):
+        name = ctypes.create_unicode_buffer(128)
+        user32.GetClassNameW(h, name, 128)
+        print("  child", name.value, "visible", bool(user32.IsWindowVisible(h)), rect(h), flush=True)
+        return True
+
+    user32.EnumChildWindows(HWND_MAIN[0], proto(cb), 0)
+
+
+def status() -> str:
+    h = HWND_MAIN[0]
+    if not h:
+        return ""
+    fg = user32.GetForegroundWindow() == h
+    return (
+        f"  [zoomed={bool(user32.IsZoomed(h))} iconic={bool(user32.IsIconic(h))} "
+        f"hung={bool(user32.IsHungAppWindow(h))} foreground={fg} client={client_on_screen(h)}]"
+    )
+
+
 def check(ok: bool, what: str, got=None):
-    print(("ok   " if ok else "FAIL ") + what + ("" if got is None else f"  ({got})"), flush=True)
+    print(
+        ("ok   " if ok else "FAIL ")
+        + what
+        + ("" if got is None else f"  ({got})")
+        + ("" if ok else status()),
+        flush=True,
+    )
     if not ok:
         failures.append(what)
 
@@ -123,9 +269,15 @@ def main(exe: str) -> int:
     proc = subprocess.Popen([exe])
     try:
         hwnd = find_window(proc.pid)
+        HWND_MAIN[0] = hwnd
         time.sleep(12)  # WebView2 starts and the page loads
-        style = user32.GetWindowLongW(hwnd, -16)
-        check(style & WS_CAPTION != WS_CAPTION, "no system title bar", hex(style))
+        style = user32.GetWindowLongW(hwnd, -16) & 0xFFFFFFFF
+        frame = WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX
+        check(style & frame == frame, "keeps the system frame, so Windows animates it", hex(style))
+        setting, disabled = animations_on(hwnd)
+        print(f"animation setting {setting}, transitions disabled for the window {disabled}", flush=True)
+        check(disabled == 0, "window transitions not disabled", disabled)
+        check(near(client_on_screen(hwnd), rect(hwnd), 0), "no system title bar (page fills the window)")
 
         # start from a known place that fits the runner's small screen (1024 x 720 work area),
         # so every edge and button stays on screen
@@ -140,16 +292,34 @@ def main(exe: str) -> int:
 
         click(*max_btn)
         time.sleep(1.5)
-        check(near(rect(hwnd), wa), "maximize fills the work area", rect(hwnd))
-        r = rect(hwnd)
+        check(bool(user32.IsZoomed(hwnd)), "maximize")
+        check(
+            near(client_on_screen(hwnd), wa, 0), "maximized page fills the work area", client_on_screen(hwnd)
+        )
+        r = client_on_screen(hwnd)
         click(r[2] - 69 * s, r[1] + 17 * s)  # now "restore down", same place
         time.sleep(1.5)
-        check(near(rect(hwnd), r0), "restore down", rect(hwnd))
+        check(not user32.IsZoomed(hwnd) and near(rect(hwnd), r0), "restore down", rect(hwnd))
+        if failures:
+            snap("after-restore")
+
+        click(r0[2] - 115 * s, r0[1] + 17 * s)  # minimize
+        time.sleep(1.5)
+        check(bool(user32.IsIconic(hwnd)), "minimize")
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE, as clicking the taskbar button does
+        time.sleep(1.5)
+        check(not user32.IsIconic(hwnd) and near(rect(hwnd), r0), "back from the taskbar", rect(hwnd))
+        if failures:
+            snap("after-taskbar")
+            children()
+        user32.SetForegroundWindow(hwnd)
 
         drag(r0[0] + 25 * s, r0[1] + 20 * s, 30, 20)  # grab the header by the logo
         time.sleep(1)
         r1 = rect(hwnd)
         check(near(r1, (r0[0] + 30, r0[1] + 20, r0[2] + 30, r0[3] + 20), 6), "drag header moves window", r1)
+        if failures:
+            snap("after-drag")
 
         drag(r1[0] + 2, (r1[1] + r1[3]) // 2, -25, 0)  # left edge: wider, right edge stays
         time.sleep(1)
@@ -171,6 +341,11 @@ def main(exe: str) -> int:
     finally:
         if proc.poll() is None:
             proc.kill()
+        logf = os.path.join(os.environ.get("LOCALAPPDATA", ""), "PySheets", "pysheets.log")
+        if failures and os.path.exists(logf):
+            print("--- pysheets.log (last 60 lines)")
+            with open(logf, encoding="utf-8", errors="replace") as f:
+                print("".join(f.readlines()[-60:]))
     if failures:
         print("failed:", ", ".join(failures))
         return 1

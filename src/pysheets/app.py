@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--debug", action="store_true", help="enable webview devtools and verbose logs")
     args = ap.parse_args(argv)
 
-    level = logging.DEBUG if args.debug else logging.INFO
+    level = logging.DEBUG if args.debug or os.environ.get("PYSHEETS_DEBUG_LOG") else logging.INFO
     fmt = "%(asctime)s %(levelname)s %(message)s"
     if getattr(sys, "frozen", False) or sys.stderr is None:
         # windowed build: no console, so log next to the user's app data
@@ -105,18 +105,14 @@ def main(argv: list[str] | None = None) -> int:
         webbrowser.open(url)
         server.serve_forever()
         return 0
-    from .window_chrome import WindowChrome, use_frameless
+    from .window_chrome import WindowChrome, install_native_frame, use_own_title_bar
 
-    # On Windows the PySheets header is the title bar (with its own minimize / maximize / close)
-    frameless = use_frameless()
     window = webview.create_window(
         window_title(wb),
         url,
         width=1440,
         height=900,
         min_size=(960, 600),
-        frameless=frameless,
-        easy_drag=False,
         background_color="#FFFFFF",
         text_select=True,
         confirm_close=False,
@@ -125,7 +121,17 @@ def main(argv: list[str] | None = None) -> int:
     # The server flips window.confirm_close whenever the workbook becomes dirty/clean,
     # so pywebview's own close prompt only appears when there is something to lose.
     server.window = window
-    server.chrome = WindowChrome(window) if frameless else None
+    # On Windows the PySheets header is the title bar (with its own minimize / maximize / close).
+    # The window keeps its system frame, so Windows still animates minimize, maximize and close.
+    server.chrome = None
+    if use_own_title_bar():
+        chrome = WindowChrome(window)
+
+        def _hide_system_title_bar():  # runs on the window's thread, before it shows
+            install_native_frame(window, chrome)
+
+        window.events.before_show += _hide_system_title_bar
+        server.chrome = chrome
     server._window_title = window_title(wb)
 
     def _focus_after_google_sign_in():
