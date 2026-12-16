@@ -102,6 +102,15 @@ def check(fetch=None) -> dict[str, Any]:
         elif name.endswith("-windows-x64.zip"):
             zipped = entry
     notes = (data.get("body") or "").strip()
+    # The installer's file name carries the version it really installs. A release once went out
+    # tagged v0.5.4 with the 0.5.3 build attached: offering it looped forever (it "updated" to 0.5.3).
+    m = re.fullmatch(r"PySheets-Setup-([\w.\-]+)\.exe", setup["name"]) if setup else None
+    if m:
+        try:
+            parse_version(m.group(1))
+            latest = m.group(1)
+        except UpdateError:
+            pass
     return {
         "current": __version__,
         "latest": latest,

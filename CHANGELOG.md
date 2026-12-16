@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## 0.5.5
+- **Updating from 0.5.3 works:** the 0.5.4 download was the 0.5.3 build by mistake, so updating left you on 0.5.3. This release also brings the 0.5.4 changes: **Sign in with Google** works out of the box, and the privacy policy and terms are included. PySheets no longer offers an update whose installer is not newer than the version you have, and a release can't be published unless its tag matches the app version.
 - **Filter by values works on every row:** the value list in a filter shows the first 1,000 values, but your choices now apply to the whole column. Unticking (Blanks) on 100,000 rows with 30,000 blanks shows the other 70,000, not just the 1,000 listed. Typing a search ticks every match, and OK shows every row whose value contains it (for example, all 80,000 "open" rows, not the first 1,000). Untick single values to leave them out. Reopening the filter shows the search again.
 - **Shift+click ranges in formulas:** while typing a formula (FILTER, SUM, …), click a column header or cell, then Shift+click another to turn the reference into a range (`A:A` → `A:C`, `B2` → `B2:D6`). Shift+click used to replace the first reference with the new column.
 - **Export chosen tabs:** the Export dialog has **Choose tabs** next to This tab / All tabs. Pick any set of tabs and they go into one Excel / SQLite / DuckDB file (or one file per tab for CSV, TSV, Parquet, JSON).

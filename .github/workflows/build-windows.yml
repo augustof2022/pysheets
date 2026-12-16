@@ -20,6 +20,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # A release must be built from the commit that carries its version: v0.5.4 was once
+      # published from the 0.5.3 commit, so the in-app update reinstalled 0.5.3.
+      - name: Check the release tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release != ''
+        shell: pwsh
+        run: |
+          $tag = "${{ inputs.release || github.ref_name }}".TrimStart("v")
+          $m = Select-String -Path src/pysheets/__init__.py -Pattern '__version__ = "([^"]+)"'
+          $version = $m.Matches[0].Groups[1].Value
+          if ($tag -ne $version) {
+            throw "Release v$tag doesn't match the app version $version in src/pysheets/__init__.py on $env:GITHUB_SHA. Merge the version bump first, then release from that commit."
+          }
+          Write-Host "Releasing PySheets $version"
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
