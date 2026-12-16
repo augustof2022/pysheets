@@ -226,6 +226,19 @@ user32.IsHungAppWindow.argtypes = [wintypes.HWND]
 user32.GetForegroundWindow.restype = wintypes.HWND
 
 
+def children() -> None:
+    """Print the window's child windows (class, visible, rect), to look at a failure."""
+    proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def cb(h, _):
+        name = ctypes.create_unicode_buffer(128)
+        user32.GetClassNameW(h, name, 128)
+        print("  child", name.value, "visible", bool(user32.IsWindowVisible(h)), rect(h), flush=True)
+        return True
+
+    user32.EnumChildWindows(HWND_MAIN[0], proto(cb), 0)
+
+
 def status() -> str:
     h = HWND_MAIN[0]
     if not h:
@@ -296,6 +309,9 @@ def main(exe: str) -> int:
         user32.ShowWindow(hwnd, 9)  # SW_RESTORE, as clicking the taskbar button does
         time.sleep(1.5)
         check(not user32.IsIconic(hwnd) and near(rect(hwnd), r0), "back from the taskbar", rect(hwnd))
+        if failures:
+            snap("after-taskbar")
+            children()
         user32.SetForegroundWindow(hwnd)
 
         drag(r0[0] + 25 * s, r0[1] + 20 * s, 30, 20)  # grab the header by the logo

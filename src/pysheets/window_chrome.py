@@ -149,8 +149,12 @@ class WindowChrome:
 
 # ------------------------------------------------------------------- Windows
 
+WM_SIZE = 0x0005
+WM_WINDOWPOSCHANGING = 0x0046
+WM_WINDOWPOSCHANGED = 0x0047
 WM_NCCALCSIZE = 0x0083
 WM_NCACTIVATE = 0x0086
+SWP_NOSIZE, SWP_NOMOVE = 0x0001, 0x0002
 _procs: list = []  # keep the ctypes callbacks alive
 
 
@@ -235,12 +239,47 @@ def _subclass(window: Any) -> None:
         wintypes.UINT,
     ]
 
+    user32.IsIconic.argtypes = [wintypes.HWND]
+
     class NCCALCSIZE_PARAMS(ctypes.Structure):
         _fields_ = [("rgrc", wintypes.RECT * 3), ("lppos", ctypes.c_void_p)]
+
+    class WINDOWPOS(ctypes.Structure):
+        _fields_ = [
+            ("hwnd", wintypes.HWND),
+            ("after", wintypes.HWND),
+            ("x", ctypes.c_int),
+            ("y", ctypes.c_int),
+            ("cx", ctypes.c_int),
+            ("cy", ctypes.c_int),
+            ("flags", wintypes.UINT),
+        ]
+
+    # Windows Forms remembers the page size when the window leaves its normal state and, when it
+    # comes back, sets the window to that size plus the title bar and border it thinks the window
+    # has. Windows has already put the window back where it was: keep it there.
+    st = {"was": 0, "back": 0}  # was: 0 normal, 1 minimized, 2 maximized; back: restoring now
+
+    def where(hwnd) -> int:
+        return 2 if user32.IsZoomed(hwnd) else 1 if user32.IsIconic(hwnd) else 0
 
     @SUBCLASSPROC
     def proc(hwnd, msg, wp, lp, _uid, _ref):
         try:
+            if msg in (WM_WINDOWPOSCHANGED, WM_SIZE):
+                now, was = where(hwnd), st["was"]
+                st["was"] = now
+                if now == 0 and was:
+                    st["back"] += 1
+                    try:
+                        return comctl32.DefSubclassProc(hwnd, msg, wp, lp)
+                    finally:
+                        st["back"] -= 1
+            if msg == WM_WINDOWPOSCHANGING and st["back"] and lp:
+                pos = ctypes.cast(lp, ctypes.POINTER(WINDOWPOS)).contents
+                if not pos.flags & SWP_NOSIZE:
+                    log.debug("window: kept restored size (asked %sx%s)", pos.cx, pos.cy)
+                pos.flags |= SWP_NOSIZE | SWP_NOMOVE
             if msg == WM_NCCALCSIZE and wp:
                 # the whole window is client area: no title bar or border drawn by Windows
                 if user32.IsZoomed(hwnd):
