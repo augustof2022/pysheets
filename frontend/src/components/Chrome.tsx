@@ -4,7 +4,8 @@ import * as A from "../actions";
 import { autoNumber } from "../format";
 import { TOP_MENUS } from "../menus";
 import { call, currentSheet, dismissToast, selectSheet, setTheme, toast, useApp, type MenuItem } from "../store";
-import { progress } from "../api";
+import { FRAMELESS, progress } from "../api";
+import { WindowButtons, headerDoubleClick, headerPointerDown } from "./WindowControls";
 import FormulaInput from "./FormulaInput";
 import { FloatingMenu } from "./Menu";
 
@@ -18,7 +19,7 @@ export function TopBar() {
   const [title, setTitle] = useState("");
 
   return (
-    <header className="topbar">
+    <header className={`topbar ${FRAMELESS ? "frameless" : ""}`} onPointerDown={headerPointerDown} onDoubleClick={headerDoubleClick}>
       <div className="brand" title="PySheets">
         <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden>
           <defs>
@@ -97,6 +98,7 @@ export function TopBar() {
         <button className="icon-btn" data-tip={theme === "dark" ? "Light theme" : "Dark theme"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
           {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
         </button>
+        <WindowButtons />
       </div>
       {open && <FloatingMenu key={open.i} items={TOP_MENUS[open.i].items()} x={open.x} y={open.y} onClose={() => setOpen(null)} />}
     </header>

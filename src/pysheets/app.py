@@ -105,12 +105,18 @@ def main(argv: list[str] | None = None) -> int:
         webbrowser.open(url)
         server.serve_forever()
         return 0
+    from .window_chrome import WindowChrome, use_frameless
+
+    # On Windows the PySheets header is the title bar (with its own minimize / maximize / close)
+    frameless = use_frameless()
     window = webview.create_window(
         window_title(wb),
         url,
         width=1440,
         height=900,
         min_size=(960, 600),
+        frameless=frameless,
+        easy_drag=False,
         background_color="#FFFFFF",
         text_select=True,
         confirm_close=False,
@@ -119,6 +125,7 @@ def main(argv: list[str] | None = None) -> int:
     # The server flips window.confirm_close whenever the workbook becomes dirty/clean,
     # so pywebview's own close prompt only appears when there is something to lose.
     server.window = window
+    server.chrome = WindowChrome(window) if frameless else None
     server._window_title = window_title(wb)
 
     def _focus_after_google_sign_in():

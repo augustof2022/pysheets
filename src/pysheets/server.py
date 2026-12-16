@@ -36,6 +36,7 @@ class AppServer(ThreadingHTTPServer):
         self.token = token
         self.web_dir = web_dir
         self.window = None  # pywebview window, when running as a desktop app
+        self.chrome = None  # our own title bar controls, when the window is frameless
         self._window_title: str | None = None
         self.upload_dir = Path(wb._tmpdir) / "uploads"
         self.upload_dir.mkdir(parents=True, exist_ok=True)
@@ -140,7 +141,13 @@ class Handler(BaseHTTPRequestHandler):
         data = target.read_bytes()
         ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
         if target.name == "index.html":
-            cfg = json.dumps({"token": self.server.token, "desktop": self.server.window is not None})
+            cfg = json.dumps(
+                {
+                    "token": self.server.token,
+                    "desktop": self.server.window is not None,
+                    "frameless": self.server.chrome is not None,
+                }
+            )
             data = data.replace(b"<head>", f"<head><script>window.__PYSHEETS__={cfg}</script>".encode(), 1)
             ctype = "text/html; charset=utf-8"
         if ctype.startswith("text/") or ctype in ("application/javascript",):
@@ -175,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
                 req = json.loads(self._read_body() or b"{}")
             except json.JSONDecodeError:
                 return self._json({"ok": False, "error": "bad json"}, 400)
-            ctx = {"window": self.server.window}
+            ctx = {"window": self.server.window, "chrome": self.server.chrome}
             res = api.dispatch(self.server.wb, req.get("method", ""), req.get("params") or {}, ctx)
             self.server.sync_window()
             return self._json(_clean(res))

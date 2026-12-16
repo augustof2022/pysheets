@@ -83,6 +83,10 @@ jobs:
           Get-Content smoke.out, smoke.err
           if ($s.ExitCode -ne 0 -or -not (Select-String -Path smoke.out -Pattern "imports ok" -Quiet)) { throw "bundled script libraries are missing" }
 
+      - name: Check the window's own title bar (move, resize, maximize, close)
+        shell: pwsh
+        run: uv run python packaging/smoke_window.py dist\PySheets\PySheets.exe
+
       - name: Build installer
         shell: pwsh
         run: |

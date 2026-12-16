@@ -244,6 +244,99 @@ kbd {
   background: var(--surface-3);
   color: var(--text);
 }
+/* frameless desktop window: the header is the title bar */
+.topbar.frameless {
+  padding-right: 0;
+  padding-top: 6px;
+  align-items: flex-start;
+  user-select: none;
+}
+.topbar.frameless .topbar-right {
+  align-self: stretch;
+  align-items: center;
+  margin-top: -6px;
+}
+.win-buttons {
+  display: flex;
+  align-self: flex-start;
+  margin-left: 8px;
+}
+.win-btn {
+  width: 46px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: default;
+  transition: background var(--dur) var(--ease-out), color var(--dur) var(--ease-out);
+}
+.win-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.win-btn.close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+.win-edge {
+  position: fixed;
+  z-index: 10000;
+}
+.win-edge.n,
+.win-edge.s {
+  left: 8px;
+  right: 8px;
+  height: 5px;
+  cursor: ns-resize;
+}
+.win-edge.n {
+  top: 0;
+}
+.win-edge.s {
+  bottom: 0;
+}
+.win-edge.e,
+.win-edge.w {
+  top: 8px;
+  bottom: 8px;
+  width: 5px;
+  cursor: ew-resize;
+}
+.win-edge.e {
+  right: 0;
+}
+.win-edge.w {
+  left: 0;
+}
+.win-edge.ne,
+.win-edge.nw,
+.win-edge.se,
+.win-edge.sw {
+  width: 10px;
+  height: 10px;
+}
+.win-edge.ne {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+.win-edge.sw {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+.win-edge.nw {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+.win-edge.se {
+  bottom: 0;
+  right: 0;
+  cursor: nwse-resize;
+}
 .topbar-right {
   margin-left: auto;
   display: flex;
