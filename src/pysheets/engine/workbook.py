@@ -384,6 +384,42 @@ class Workbook:
         self._touch(sh)
         return sh
 
+    def filtered_to_sheet(self, sheet_id: str, name: str | None = None) -> Sheet:
+        """New tab right after ``sheet_id`` holding only the rows its filter shows (values, not formulas).
+
+        Keeps the header, column types, number formats, widths and frozen panes.
+        """
+        from .io import _last_used_row
+
+        src = self.sheet(sheet_id)
+        if not src.view_table:
+            raise EngineError("Filter the tab first: there are no hidden rows to leave out")
+        self._begin("Copy filtered rows to a new tab", [])
+        sid = self._new_sheet_id()
+        sh = Sheet(
+            id=sid,
+            name=self._unique_name((name or "").strip() or f"{src.name} (filtered)"),
+            table=f"t_{sid}",
+            columns=[
+                Column(id=c.id, name=c.name, duck=c.duck, width=c.width, fmt=c.fmt) for c in src.columns
+            ],
+            next_col=src.next_col,
+            frozen_rows=src.frozen_rows,
+            frozen_cols=src.frozen_cols,
+            row_height=src.row_height,
+        )
+        cols = "".join(f", t.{q(c.id)}" for c in src.columns)
+        last = _last_used_row(self, src, len(src.columns))
+        self.con.execute(
+            f"CREATE TABLE {q(sh.table)} AS SELECT (row_number() OVER (ORDER BY t.__rid) - 1) AS __rid{cols} "
+            f"FROM {q(src.table)} t WHERE t.__rid IN (SELECT rid FROM {q(src.view_table)}) "
+            f"AND t.__rid < {last} ORDER BY t.__rid"
+        )
+        sh.nrows = self.con.execute(f"SELECT count(*) FROM {q(sh.table)}").fetchone()[0]
+        self.sheets.insert(self.sheets.index(src) + 1, sh)
+        self._touch(sh)
+        return sh
+
     def move_sheet(self, sheet_id: str, index: int):
         sh = self.sheet(sheet_id)
         self._begin("Move sheet", [])

@@ -289,6 +289,8 @@ export const TOP_MENUS: TopMenu[] = [
         { label: `Sort sheet by ${colLetters(c)} (Z → A)`, icon: "sort-desc", run: () => A.sortBy(c, false) },
         { divider: true },
         { label: sh?.filter_on ? "Remove filter" : "Create a filter", icon: "filter", shortcut: `${MOD}+Shift+L`, run: () => A.toggleFilter() },
+        { label: "Copy filtered rows to a new tab", icon: "file-plus", disabled: !sh?.filtered, run: () => A.filteredToNewTab() },
+        { label: "Export filtered rows…", icon: "download", disabled: !sh?.filtered, run: () => A.exportFiltered() },
         { label: "Pivot table…", icon: "table", run: () => A.openPivot() },
         { divider: true },
         { label: "Data validation…", icon: "shield", run: () => openPanel("dv") },

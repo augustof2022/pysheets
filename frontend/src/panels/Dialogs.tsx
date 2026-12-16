@@ -355,14 +355,14 @@ const FORMATS = [
 ];
 
 export function ExportDialog() {
-  const props = useApp((s) => s.dialogProps) as { scope?: "sheet" | "all" };
+  const props = useApp((s) => s.dialogProps) as { scope?: "sheet" | "all"; visible?: boolean };
   const sheet = currentSheet();
   const allSheets = useApp((s) => s.info?.sheets ?? []);
   const nSheets = allSheets.length || 1;
   const [fmt, setFmt] = useState("xlsx");
   const [scope, setScope] = useState<"sheet" | "pick" | "all">(props.scope || "sheet");
   const [picked, setPicked] = useState<Set<string>>(() => new Set(sheet ? [sheet.id] : []));
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(!!props.visible);
   const [url, setUrl] = useState("");
   const f = FORMATS.find((x) => x.id === fmt)!;
   // tabs chosen by hand, kept in tab order
@@ -418,7 +418,9 @@ export function ExportDialog() {
       ? `All ${nSheets} tabs`
       : scope === "pick"
         ? `${pickedIds.length} of ${nSheets} tabs selected`
-        : `Tab “${sheet?.name}” · ${sheet?.nrows.toLocaleString()} rows`;
+        : visible && sheet?.filtered
+          ? `Tab “${sheet.name}” · ${sheet.nview.toLocaleString()} filtered rows of ${sheet.nrows.toLocaleString()}`
+          : `Tab “${sheet?.name}” · ${sheet?.nrows.toLocaleString()} rows`;
   return (
     <Shell
       title="Export"

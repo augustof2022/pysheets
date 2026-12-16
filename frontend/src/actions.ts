@@ -682,3 +682,18 @@ export function openImport() {
 export function openExport() {
   openDialog("export");
 }
+
+/** New tab, right after this one, holding only the rows the filter shows (with the header). */
+export async function filteredToNewTab() {
+  const sh = currentSheet();
+  if (!sh?.filtered) return toast("Filter the tab first", "error");
+  const r = await call<{ sheet: string; name: string; rows: number }>("sheet.from_filter", { sheet: sh.id }, { label: "Copying filtered rows" });
+  if (!r) return;
+  selectSheet(r.sheet);
+  toast(`Copied ${r.rows.toLocaleString()} rows to “${r.name}”`, "success");
+}
+
+/** Export dialog for this tab with "Only filtered rows" switched on. */
+export function exportFiltered() {
+  openDialog("export", { scope: "sheet", visible: true });
+}

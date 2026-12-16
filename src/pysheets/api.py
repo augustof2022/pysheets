@@ -195,6 +195,12 @@ def _sheet_dup(wb, p):
     return {"sheet": wb.duplicate_sheet(p["sheet"]).id}
 
 
+@rpc("sheet.from_filter")
+def _sheet_from_filter(wb, p):
+    sh = wb.filtered_to_sheet(p["sheet"], p.get("name"))
+    return {"sheet": sh.id, "name": sh.name, "rows": sh.nrows}
+
+
 @rpc("sheet.rename")
 def _sheet_rename(wb, p):
     wb.rename_sheet(p["sheet"], p["name"])
@@ -587,6 +593,54 @@ def _app_update_install(wb, p):
     if win is not None:
         threading.Timer(1.5, win.destroy).start()
     return st
+
+
+# ------------------------------------------------- window (frameless desktop window)
+
+
+def _chrome(p):
+    ch = (p.get("__ctx") or {}).get("chrome")
+    if ch is None:
+        raise EngineError("Not running in a PySheets window")
+    return ch
+
+
+@rpc("window.state", mutates=False, lock=False)
+def _window_state(wb, p):
+    ch = (p.get("__ctx") or {}).get("chrome")
+    return ch.state() if ch is not None else {"maximized": False}
+
+
+@rpc("window.begin", mutates=False, lock=False)
+def _window_begin(wb, p):
+    return _chrome(p).begin(
+        p["kind"], p.get("sx", 0), p.get("sy", 0), p.get("cx", 0), p.get("cy", 0), p.get("pw", 0)
+    )
+
+
+@rpc("window.drag", mutates=False, lock=False)
+def _window_drag(wb, p):
+    _chrome(p).drag(p.get("dx", 0), p.get("dy", 0))
+
+
+@rpc("window.end", mutates=False, lock=False)
+def _window_end(wb, p):
+    _chrome(p).end()
+
+
+@rpc("window.toggle_maximize", mutates=False, lock=False)
+def _window_toggle_max(wb, p):
+    return _chrome(p).toggle_maximize()
+
+
+@rpc("window.minimize", mutates=False, lock=False)
+def _window_minimize(wb, p):
+    return _chrome(p).minimize()
+
+
+@rpc("window.close", mutates=False, lock=False)
+def _window_close(wb, p):
+    return _chrome(p).close()
 
 
 @rpc("app.open_releases", mutates=False, lock=False)

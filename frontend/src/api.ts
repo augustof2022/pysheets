@@ -3,11 +3,14 @@ import type { WorkbookInfo } from "./types";
 interface BootConfig {
   token?: string | null;
   desktop?: boolean;
+  frameless?: boolean;
 }
 
 const cfg: BootConfig = (window as unknown as { __PYSHEETS__?: BootConfig }).__PYSHEETS__ || {};
 export const TOKEN = cfg.token || null;
 export const DESKTOP = !!cfg.desktop;
+/** The desktop window has no system title bar: the header is the title bar. */
+export const FRAMELESS = !!cfg.frameless;
 
 export class RpcError extends Error {
   info?: WorkbookInfo | null;
