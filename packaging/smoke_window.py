@@ -148,6 +148,79 @@ def near(a, b, tol=4) -> bool:
     return all(abs(p - q) <= tol for p, q in zip(a, b, strict=True))
 
 
+def snap(name: str) -> None:
+    """Print a PNG of the window to the log (base64 lines), to look at a failure."""
+    import base64
+    import struct
+    import zlib
+
+    h = HWND_MAIN[0]
+    left, top, right, bottom = rect(h)
+    w, hgt = right - left, bottom - top
+    gdi32 = ctypes.WinDLL("gdi32")
+    user32.GetDC.restype = wintypes.HDC
+    gdi32.CreateCompatibleDC.restype = wintypes.HDC
+    gdi32.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+    gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+    gdi32.BitBlt.argtypes = (
+        [wintypes.HDC] + [ctypes.c_int] * 4 + [wintypes.HDC, ctypes.c_int, ctypes.c_int, wintypes.DWORD]
+    )
+    gdi32.GetDIBits.argtypes = [
+        wintypes.HDC,
+        wintypes.HBITMAP,
+        wintypes.UINT,
+        wintypes.UINT,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.UINT,
+    ]
+    gdi32.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+    gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
+    screen = user32.GetDC(None)
+    mem = gdi32.CreateCompatibleDC(screen)
+    bmp = gdi32.CreateCompatibleBitmap(screen, w, hgt)
+    gdi32.SelectObject(mem, bmp)
+    gdi32.BitBlt(mem, 0, 0, w, hgt, screen, left, top, 0x00CC0020)  # SRCCOPY
+
+    class BITMAPINFOHEADER(ctypes.Structure):
+        _fields_ = [
+            ("biSize", wintypes.DWORD),
+            ("biWidth", ctypes.c_long),
+            ("biHeight", ctypes.c_long),
+            ("biPlanes", wintypes.WORD),
+            ("biBitCount", wintypes.WORD),
+            ("biCompression", wintypes.DWORD),
+            ("biSizeImage", wintypes.DWORD),
+            ("biXPelsPerMeter", ctypes.c_long),
+            ("biYPelsPerMeter", ctypes.c_long),
+            ("biClrUsed", wintypes.DWORD),
+            ("biClrImportant", wintypes.DWORD),
+        ]
+
+    bih = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), w, -hgt, 1, 32, 0, 0, 0, 0, 0, 0)
+    buf = ctypes.create_string_buffer(w * hgt * 4)
+    gdi32.GetDIBits(mem, bmp, 0, hgt, buf, ctypes.byref(bih), 0)
+    raw = buf.raw
+    rows = b"".join(
+        b"\x00"
+        + bytes(
+            c
+            for px in range(w)
+            for c in (raw[(y * w + px) * 4 + 2], raw[(y * w + px) * 4 + 1], raw[(y * w + px) * 4])
+        )
+        for y in range(hgt)
+    )
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, hgt, 8, 2, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
+    data = base64.b64encode(png).decode()
+    for i in range(0, len(data), 3000):
+        print(f"SNAP {name} {data[i : i + 3000]}", flush=True)
+
+
 HWND_MAIN = [0]
 user32.IsHungAppWindow.argtypes = [wintypes.HWND]
 user32.GetForegroundWindow.restype = wintypes.HWND
@@ -214,6 +287,8 @@ def main(exe: str) -> int:
         click(r[2] - 69 * s, r[1] + 17 * s)  # now "restore down", same place
         time.sleep(1.5)
         check(not user32.IsZoomed(hwnd) and near(rect(hwnd), r0), "restore down", rect(hwnd))
+        if failures:
+            snap("after-restore")
 
         click(r0[2] - 115 * s, r0[1] + 17 * s)  # minimize
         time.sleep(1.5)
@@ -227,6 +302,8 @@ def main(exe: str) -> int:
         time.sleep(1)
         r1 = rect(hwnd)
         check(near(r1, (r0[0] + 30, r0[1] + 20, r0[2] + 30, r0[3] + 20), 6), "drag header moves window", r1)
+        if failures:
+            snap("after-drag")
 
         drag(r1[0] + 2, (r1[1] + r1[3]) // 2, -25, 0)  # left edge: wider, right edge stays
         time.sleep(1)

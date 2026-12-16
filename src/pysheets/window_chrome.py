@@ -75,6 +75,7 @@ class WindowChrome:
         page_w: float = 0,
     ) -> dict:
         """Start moving (``kind="move"``) or resizing from an edge (``"n"``, ``"se"``, ...)."""
+        log.debug("window: begin %s maximized=%s", kind, self.maximized())
         with self._lock:
             self._kind = None
             if kind != "move" and kind not in EDGES:
@@ -130,6 +131,7 @@ class WindowChrome:
     # The system maximize / restore / minimize / close: Windows animates them.
 
     def toggle_maximize(self) -> dict:
+        log.debug("window: toggle maximize (maximized=%s)", self.maximized())
         with self._lock:
             self._show(self.window, "restore" if self.maximized() else "maximize")
         return self.state()
@@ -139,6 +141,7 @@ class WindowChrome:
         return self.state()
 
     def close(self) -> dict:
+        log.debug("window: close")
         # goes through the window's closing event, so unsaved changes are still asked about
         self.window.destroy()
         return self.state()

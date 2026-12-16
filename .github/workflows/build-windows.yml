@@ -85,6 +85,8 @@ jobs:
 
       - name: Check the window's own title bar (move, resize, maximize, close)
         shell: pwsh
+        env:
+          PYSHEETS_DEBUG_LOG: "1"
         run: uv run python packaging/smoke_window.py dist\PySheets\PySheets.exe
 
       - name: Build installer

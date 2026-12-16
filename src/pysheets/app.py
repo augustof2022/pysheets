@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--debug", action="store_true", help="enable webview devtools and verbose logs")
     args = ap.parse_args(argv)
 
-    level = logging.DEBUG if args.debug else logging.INFO
+    level = logging.DEBUG if args.debug or os.environ.get("PYSHEETS_DEBUG_LOG") else logging.INFO
     fmt = "%(asctime)s %(levelname)s %(message)s"
     if getattr(sys, "frozen", False) or sys.stderr is None:
         # windowed build: no console, so log next to the user's app data
