@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.7
 - **Windows animations are back:** minimizing slides the window down into the taskbar, maximize and restore down animate between sizes, closing fades the window out, and clicking the taskbar button brings it back with the same animation. Windows draws these with its own easing. The header is still the only title bar. Maximize now uses Windows' own maximize, so Win+Up / Win+Down and the taskbar also work, and the maximize / restore icon follows them.
 
 ## 0.5.6
