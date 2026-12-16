@@ -87,3 +87,11 @@ def test_refuses_foreign_urls():
     u = Updater()
     with pytest.raises(UpdateError):
         u.start({"installer": {"name": "x.exe", "url": "https://example.com/x.exe"}, "latest": "9"})
+
+
+def test_release_with_an_older_installer_is_not_offered():
+    # v0.5.4 was once published with PySheets-Setup-0.5.3.exe attached
+    rel = release("v99.0.0")
+    rel["assets"][0]["name"] = f"PySheets-Setup-{__version__}.exe"
+    info = check(fetch=lambda: rel)
+    assert info["update_available"] is False and info["latest"] == __version__
