@@ -47,7 +47,7 @@ class FakeWindow:
 
 
 def chrome(win):
-    c = WindowChrome(win, zoomed=lambda w: w.zoomed)
+    c = WindowChrome(win, zoomed=lambda w: w.zoomed, show=lambda w, how: getattr(w, how)())
     c.enabled = True
     return c
 

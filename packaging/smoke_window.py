@@ -12,6 +12,7 @@ and bottom edges resizes it, and Close quits.
 from __future__ import annotations
 
 import ctypes
+import os
 import subprocess
 import sys
 import time
@@ -147,8 +148,30 @@ def near(a, b, tol=4) -> bool:
     return all(abs(p - q) <= tol for p, q in zip(a, b, strict=True))
 
 
+HWND_MAIN = [0]
+user32.IsHungAppWindow.argtypes = [wintypes.HWND]
+user32.GetForegroundWindow.restype = wintypes.HWND
+
+
+def status() -> str:
+    h = HWND_MAIN[0]
+    if not h:
+        return ""
+    fg = user32.GetForegroundWindow() == h
+    return (
+        f"  [zoomed={bool(user32.IsZoomed(h))} iconic={bool(user32.IsIconic(h))} "
+        f"hung={bool(user32.IsHungAppWindow(h))} foreground={fg} client={client_on_screen(h)}]"
+    )
+
+
 def check(ok: bool, what: str, got=None):
-    print(("ok   " if ok else "FAIL ") + what + ("" if got is None else f"  ({got})"), flush=True)
+    print(
+        ("ok   " if ok else "FAIL ")
+        + what
+        + ("" if got is None else f"  ({got})")
+        + ("" if ok else status()),
+        flush=True,
+    )
     if not ok:
         failures.append(what)
 
@@ -160,6 +183,7 @@ def main(exe: str) -> int:
     proc = subprocess.Popen([exe])
     try:
         hwnd = find_window(proc.pid)
+        HWND_MAIN[0] = hwnd
         time.sleep(12)  # WebView2 starts and the page loads
         style = user32.GetWindowLongW(hwnd, -16) & 0xFFFFFFFF
         frame = WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX
@@ -224,6 +248,11 @@ def main(exe: str) -> int:
     finally:
         if proc.poll() is None:
             proc.kill()
+        logf = os.path.join(os.environ.get("LOCALAPPDATA", ""), "PySheets", "pysheets.log")
+        if failures and os.path.exists(logf):
+            print("--- pysheets.log (last 60 lines)")
+            with open(logf, encoding="utf-8", errors="replace") as f:
+                print("".join(f.readlines()[-60:]))
     if failures:
         print("failed:", ", ".join(failures))
         return 1

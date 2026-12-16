@@ -41,10 +41,11 @@ def use_own_title_bar() -> bool:
 
 
 class WindowChrome:
-    def __init__(self, window: Any, zoomed=None):
+    def __init__(self, window: Any, zoomed=None, show=None):
         self.window = window
         self.enabled = False  # set once the system title bar is hidden (install_native_frame)
         self._zoomed = zoomed or _is_zoomed
+        self._show = show or _show_window
         self._lock = threading.Lock()
         self._start: tuple[int, int, int, int] | None = None  # bounds when the drag began
         self._kind: str | None = None
@@ -83,7 +84,7 @@ class WindowChrome:
                     return self.state()  # a maximized window isn't resized from its edges
                 # dragging the title bar of a maximized window: back to its normal size,
                 # keeping the cursor at the same place along the title bar
-                self.window.restore()
+                self._show(self.window, "restore")
                 _, _, w, h = self._bounds()
                 ratio = client_x / page_w if page_w else 0.5
                 x, y = int(screen_x - ratio * w), int(screen_y - client_y)
@@ -130,14 +131,11 @@ class WindowChrome:
 
     def toggle_maximize(self) -> dict:
         with self._lock:
-            if self.maximized():
-                self.window.restore()
-            else:
-                self.window.maximize()
+            self._show(self.window, "restore" if self.maximized() else "maximize")
         return self.state()
 
     def minimize(self) -> dict:
-        self.window.minimize()
+        self._show(self.window, "minimize")
         return self.state()
 
     def close(self) -> dict:
@@ -166,6 +164,23 @@ def _is_zoomed(window: Any) -> bool:
     user32 = ctypes.WinDLL("user32")
     user32.IsZoomed.argtypes = [wintypes.HWND]
     return bool(user32.IsZoomed(_hwnd(window)))
+
+
+def _show_window(window: Any, how: str) -> None:
+    """Maximize / restore / minimize the way Windows does (animated).
+
+    Straight to Windows rather than through Windows Forms: Forms would restore the window to
+    its size plus the title bar and border it thinks the window still has.
+    """
+    if sys.platform != "win32" or getattr(window, "native", None) is None:
+        getattr(window, how)()
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32")
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.ShowWindow(_hwnd(window), {"maximize": 3, "restore": 9, "minimize": 6}[how])
 
 
 def install_native_frame(window: Any, chrome: WindowChrome) -> bool:
