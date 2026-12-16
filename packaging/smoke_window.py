@@ -4,7 +4,7 @@
 
 Checks that the window has no system title bar, and that the header's own controls work:
 maximize fills the work area (not over the taskbar) and restores, dragging the header moves
-the window, dragging the right edge resizes it, and Close quits.
+the window, dragging the left and bottom edges resizes it, and Close quits.
 """
 
 from __future__ import annotations
@@ -127,10 +127,11 @@ def main(exe: str) -> int:
         style = user32.GetWindowLongW(hwnd, -16)
         check(style & WS_CAPTION != WS_CAPTION, "no system title bar", hex(style))
 
-        # start from a known place that fits the runner's screen
+        # start from a known place that fits the runner's small screen (1024 x 720 work area),
+        # so every edge and button stays on screen
         wa = work_area(hwnd)
         s = user32.GetDpiForWindow(hwnd) / 96
-        user32.SetWindowPos(hwnd, None, wa[0] + 20, wa[1] + 20, int(980 * s), int(620 * s), 0x0004)
+        user32.SetWindowPos(hwnd, None, wa[0] + 10, wa[1] + 10, int(960 * s), int(600 * s), 0x0004)
         user32.SetForegroundWindow(hwnd)
         time.sleep(1.5)
         r0 = rect(hwnd)
@@ -145,15 +146,21 @@ def main(exe: str) -> int:
         time.sleep(1.5)
         check(near(rect(hwnd), r0), "restore down", rect(hwnd))
 
-        drag(r0[0] + 25 * s, r0[1] + 20 * s, 120, 70)  # grab the header by the logo
+        drag(r0[0] + 25 * s, r0[1] + 20 * s, 30, 20)  # grab the header by the logo
         time.sleep(1)
         r1 = rect(hwnd)
-        check(near(r1, (r0[0] + 120, r0[1] + 70, r0[2] + 120, r0[3] + 70), 6), "drag header moves window", r1)
+        check(near(r1, (r0[0] + 30, r0[1] + 20, r0[2] + 30, r0[3] + 20), 6), "drag header moves window", r1)
 
-        drag(r1[2] - 2, (r1[1] + r1[3]) // 2, 150, 0)  # right edge
+        drag(r1[0] + 2, (r1[1] + r1[3]) // 2, -25, 0)  # left edge: wider, right edge stays
         time.sleep(1)
         r2 = rect(hwnd)
-        check(near(r2, (r1[0], r1[1], r1[2] + 150, r1[3]), 6), "drag right edge resizes window", r2)
+        check(near(r2, (r1[0] - 25, r1[1], r1[2], r1[3]), 6), "drag left edge resizes window", r2)
+
+        drag((r2[0] + r2[2]) // 2, r2[3] - 2, 0, 40)  # bottom edge: taller
+        time.sleep(1)
+        r3 = rect(hwnd)
+        check(near(r3, (r2[0], r2[1], r2[2], r2[3] + 40), 6), "drag bottom edge resizes window", r3)
+        r2 = r3
 
         click(r2[2] - 23 * s, r2[1] + 17 * s)  # close (nothing unsaved: no prompt)
         try:
