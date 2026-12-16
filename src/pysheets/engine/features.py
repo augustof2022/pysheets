@@ -114,6 +114,11 @@ def _esc_like(s: str) -> str:
 # ------------------------------------------------------------------ filters
 
 
+def search_match(col: Column, x: str, search: str) -> str:
+    """``x`` contains ``search`` as text, ignoring case (the filter list's search box)."""
+    return f"({txt(S(x, col.typ))} ILIKE {sql_str('%' + _esc_like(search) + '%')} ESCAPE '\\')"
+
+
 def filter_condition(col: Column, spec: dict | None, alias: str = "t") -> str | None:
     if not spec:
         return None
@@ -142,6 +147,9 @@ def filter_condition(col: Column, spec: dict | None, alias: str = "t") -> str | 
         if blank:
             ands.append(f"{x} IS NOT NULL")
         parts.append("(" + " AND ".join(ands) + ")")
+    if spec.get("search"):
+        # rows whose text contains the search typed in the filter list (the same match the list uses)
+        parts.append(f"coalesce({search_match(col, x, str(spec['search']))}, FALSE)")
     cond = spec.get("cond")
     if cond and cond.get("op"):
         e = _compare_expr(col, x, cond["op"], cond.get("value"), cond.get("value2"))

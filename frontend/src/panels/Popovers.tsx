@@ -36,18 +36,39 @@ export function FilterPopover() {
   const [distinct, setDistinct] = useState(0);
   const [truncated, setTruncated] = useState(false);
   const [search, setSearch] = useState("");
-  const [checked, setChecked] = useState<Set<string>>(new Set());
-  const [allChecked, setAllChecked] = useState(true);
+  // Selection over ALL values of the column, not just the ones loaded in the list:
+  // values the user did not click follow `allOn`; `flipped` holds the ones clicked the other way.
+  const [allOn, setAllOn] = useState(true);
+  const [flipped, setFlipped] = useState<Map<string, unknown>>(new Map());
   const [cond, setCond] = useState<{ op: string; value?: string; value2?: string }>({ op: "" });
   const [tab, setTab] = useState<"values" | "condition">("values");
   const [loading, setLoading] = useState(false);
   const col = fp ? sheet?.columns[fp.col] : undefined;
   const existing: FilterSpec | undefined = col ? sheet?.filters[col.id] : undefined;
   const key = (v: unknown) => (v === null ? "\u0000null" : String(v));
+  const isChecked = (k: string) => allOn !== flipped.has(k);
+
+  // the selection the saved filter stands for, when the list shows `forSearch`
+  const fromSpec = (forSearch: string) => {
+    const specSearch = existing?.search || "";
+    if (existing?.include && forSearch === specSearch) {
+      setAllOn(false);
+      setFlipped(new Map(existing.include.map((v) => [key(v), v])));
+    } else if (existing?.exclude && forSearch === specSearch) {
+      setAllOn(true);
+      setFlipped(new Map(existing.exclude.map((v) => [key(v), v])));
+    } else {
+      // a new search starts with every match ticked
+      setAllOn(true);
+      setFlipped(new Map());
+    }
+  };
 
   useEffect(() => {
     if (!fp || !sheet) return;
-    setSearch("");
+    const s = existing?.search || "";
+    setSearch(s);
+    fromSpec(s);
     setCond(existing?.cond ? { op: existing.cond.op, value: String(existing.cond.value ?? ""), value2: String(existing.cond.value2 ?? "") } : { op: "" });
     setTab(existing?.cond ? "condition" : "values");
   }, [fp?.col, fp?.x]);
@@ -63,19 +84,6 @@ export function FilterPopover() {
         setValues(result.values);
         setDistinct(result.distinct);
         setTruncated(result.truncated);
-        if (!search) {
-          if (existing?.include) {
-            setAllChecked(false);
-            setChecked(new Set(existing.include.map(key)));
-          } else if (existing?.exclude) {
-            setAllChecked(true);
-            const ex = new Set(existing.exclude.map(key));
-            setChecked(new Set(result.values.map(([v]) => key(v)).filter((k) => !ex.has(k))));
-          } else {
-            setAllChecked(true);
-            setChecked(new Set(result.values.map(([v]) => key(v))));
-          }
-        }
       } finally {
         if (alive) setLoading(false);
       }
@@ -89,19 +97,23 @@ export function FilterPopover() {
   if (!fp || !sheet || !col) return null;
   const close = () => useApp.setState({ filterPopover: null });
 
+  const changeSearch = (s: string) => {
+    setSearch(s);
+    fromSpec(s);
+  };
+
   const apply = async () => {
     let spec: FilterSpec | null = {};
-    const vals = values.map(([v]) => v);
-    const uncheckedVisible = vals.filter((v) => !checked.has(key(v)));
+    const picked = [...flipped.values()];
     if (tab === "values") {
-      if (search) {
-        spec.include = vals.filter((v) => checked.has(key(v)));
-      } else if (uncheckedVisible.length === 0 && allChecked) {
-        spec = null;
-      } else if (!truncated && uncheckedVisible.length <= vals.length / 2) {
-        spec.exclude = uncheckedVisible;
+      if (!allOn) {
+        // only the ticked values (they all match the search, if any)
+        spec.include = picked;
       } else {
-        spec.include = vals.filter((v) => checked.has(key(v)));
+        // everything (matching the search) except what was unticked — covers values not loaded in the list
+        if (picked.length) spec.exclude = picked;
+        if (search) spec.search = search;
+        if (!picked.length && !search) spec = null;
       }
     } else {
       spec = cond.op ? { cond: { op: cond.op, value: cond.value, value2: cond.value2 } } : null;
@@ -140,26 +152,24 @@ export function FilterPopover() {
           <>
             <div className="fp-search">
               <Search size={14} />
-              <input autoFocus placeholder="Search values" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <input autoFocus placeholder="Search values" value={search} onChange={(e) => changeSearch(e.target.value)} />
               {loading && <span className="mini-spin" />}
             </div>
             <div className="fp-actions">
               <button
                 className="link"
                 onClick={() => {
-                  setAllChecked(true);
-                  setChecked(new Set([...checked, ...values.map(([v]) => key(v))]));
+                  setAllOn(true);
+                  setFlipped(new Map());
                 }}
               >
-                Select all {values.length < distinct ? values.length.toLocaleString() : ""}
+                Select all {distinct > values.length ? distinct.toLocaleString() : ""}
               </button>
               <button
                 className="link"
                 onClick={() => {
-                  setAllChecked(false);
-                  const s = new Set(checked);
-                  values.forEach(([v]) => s.delete(key(v)));
-                  setChecked(s);
+                  setAllOn(false);
+                  setFlipped(new Map());
                 }}
               >
                 Clear
@@ -173,12 +183,12 @@ export function FilterPopover() {
                   <label key={k} className="fp-item">
                     <input
                       type="checkbox"
-                      checked={checked.has(k)}
-                      onChange={(e) => {
-                        const s = new Set(checked);
-                        if (e.target.checked) s.add(k);
-                        else s.delete(k);
-                        setChecked(s);
+                      checked={isChecked(k)}
+                      onChange={() => {
+                        const m = new Map(flipped);
+                        if (m.has(k)) m.delete(k);
+                        else m.set(k, v);
+                        setFlipped(m);
                       }}
                     />
                     <span className={`fp-val ${v === null ? "muted" : ""}`}>{f}</span>
@@ -186,7 +196,7 @@ export function FilterPopover() {
                   </label>
                 );
               })}
-              {truncated && <div className="fp-more">Showing first {values.length.toLocaleString()} values — search to narrow down</div>}
+              {truncated && <div className="fp-more">Showing first {values.length.toLocaleString()} values — Select all and unticked items still apply to every row</div>}
             </div>
           </>
         ) : (
