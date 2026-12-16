@@ -1049,6 +1049,18 @@ kbd {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.status-filter {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: -8px;
+}
+.status-filter .btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  gap: 5px;
+}
 .status-busy {
   display: flex;
   align-items: center;

@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **Filtered rows to a new tab or a file in one click:** while a filter is on, the bottom bar shows **Copy to new tab** and **Export** next to the row count. Copy to new tab puts the header and the rows the filter shows into a new tab right after this one (values, with the same column formats and widths), so there's no need for a FILTER formula and a pasted header. Export opens the Export dialog with **Only filtered rows** already on, for CSV, Excel, Parquet and the other formats. Both are also in the **Data** menu.
+
 ## 0.5.5
 - **Updating from 0.5.3 works:** the 0.5.4 download was the 0.5.3 build by mistake, so updating left you on 0.5.3. This release also brings the 0.5.4 changes: **Sign in with Google** works out of the box, and the privacy policy and terms are included. PySheets no longer offers an update whose installer is not newer than the version you have, and a release can't be published unless its tag matches the app version.
 - **Filter by values works on every row:** the value list in a filter shows the first 1,000 values, but your choices now apply to the whole column. Unticking (Blanks) on 100,000 rows with 30,000 blanks shows the other 70,000, not just the 1,000 listed. Typing a search ticks every match, and OK shows every row whose value contains it (for example, all 80,000 "open" rows, not the first 1,000). Untick single values to leave them out. Reopening the filter shows the search again.

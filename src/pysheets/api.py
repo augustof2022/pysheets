@@ -195,6 +195,12 @@ def _sheet_dup(wb, p):
     return {"sheet": wb.duplicate_sheet(p["sheet"]).id}
 
 
+@rpc("sheet.from_filter")
+def _sheet_from_filter(wb, p):
+    sh = wb.filtered_to_sheet(p["sheet"], p.get("name"))
+    return {"sheet": sh.id, "name": sh.name, "rows": sh.nrows}
+
+
 @rpc("sheet.rename")
 def _sheet_rename(wb, p):
     wb.rename_sheet(p["sheet"], p["name"])

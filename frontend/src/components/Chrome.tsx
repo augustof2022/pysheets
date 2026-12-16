@@ -1,4 +1,4 @@
-import { Cloud, Command, Moon, Plus, Sun, X, ChevronDown, Sheet as SheetIcon, AlertTriangle, CheckCircle2, Info as InfoIcon, Loader2, FunctionSquare, Link2 } from "lucide-react";
+import { Cloud, Command, Moon, Plus, Sun, X, ChevronDown, Sheet as SheetIcon, AlertTriangle, CheckCircle2, Info as InfoIcon, Loader2, FunctionSquare, Link2, FilePlus, Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as A from "../actions";
 import { autoNumber } from "../format";
@@ -397,6 +397,16 @@ export function StatusBar() {
         </button>
       )}
       <span className="status-rows">{rows}</span>
+      {sheet?.filtered && (
+        <span className="status-filter pop-in">
+          <button className="btn ghost sm" onClick={() => A.filteredToNewTab()} data-tip="Put the rows the filter shows, with the header, in a new tab">
+            <FilePlus size={14} /> Copy to new tab
+          </button>
+          <button className="btn ghost sm" onClick={() => A.exportFiltered()} data-tip="Save the rows the filter shows as CSV, Excel, …">
+            <Download size={14} /> Export
+          </button>
+        </span>
+      )}
     </div>
   );
 }
