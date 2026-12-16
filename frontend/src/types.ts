@@ -68,6 +68,7 @@ export interface Validation {
 export interface FilterSpec {
   include?: unknown[] | null;
   exclude?: unknown[] | null;
+  search?: string | null;
   cond?: { op: string; value?: unknown; value2?: unknown } | null;
 }
 

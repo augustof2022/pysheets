@@ -2477,7 +2477,7 @@ class Workbook:
         return {"filter_on": sh.filter_on}
 
     def column_values(self, sheet_id: str, col: int, search: str = "", limit: int = 500) -> dict:
-        from .features import filter_condition
+        from .features import filter_condition, search_match
 
         sh = self.sheet(sheet_id)
         c = sh.columns[col]
@@ -2494,9 +2494,9 @@ class Workbook:
                 conds.append(e)
         tx = txt(S(f"t.{q(c.id)}", c.typ))
         if search:
-            conds.append(f"{tx} ILIKE ?")
+            conds.append(search_match(c, f"t.{q(c.id)}", search))
         where = " AND ".join(conds) or "TRUE"
-        params = [f"%{search}%"] if search else []
+        params: list = []
         order = f"lower({tx})" if c.typ == STR else f"t.{q(c.id)}"
         rows = self.con.execute(
             f"SELECT t.{q(c.id)} AS v, count(*) AS n FROM {q(sh.table)} t WHERE {where} GROUP BY 1 "
