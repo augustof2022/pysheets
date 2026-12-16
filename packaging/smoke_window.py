@@ -2,9 +2,11 @@
 
     python packaging/smoke_window.py dist/PySheets/PySheets.exe
 
-Checks that the window has no system title bar, and that the header's own controls work:
-maximize fills the work area (not over the taskbar) and restores, dragging the header moves
-the window, dragging the left and bottom edges resizes it, and Close quits.
+Checks that the window keeps its system frame (so Windows animates minimize, maximize and
+close) but shows no system title bar (the page fills the whole window), and that the header's
+own controls work: maximize fills the work area (not over the taskbar) and restores, minimize
+goes to the taskbar and comes back, dragging the header moves the window, dragging the left
+and bottom edges resizes it, and Close quits.
 """
 
 from __future__ import annotations
@@ -36,7 +38,18 @@ user32.SetForegroundWindow.argtypes = [wintypes.HWND]
 user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
 user32.MonitorFromWindow.restype = wintypes.HMONITOR
 
-WS_CAPTION = 0x00C00000
+WS_CAPTION, WS_SYSMENU, WS_THICKFRAME, WS_MINIMIZEBOX, WS_MAXIMIZEBOX = (
+    0x00C00000,
+    0x00080000,
+    0x00040000,
+    0x00020000,
+    0x00010000,
+)
+user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+user32.IsZoomed.argtypes = [wintypes.HWND]
+user32.IsIconic.argtypes = [wintypes.HWND]
+user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 LEFTDOWN, LEFTUP = 0x0002, 0x0004
 
 
@@ -87,6 +100,30 @@ def work_area(hwnd) -> tuple[int, int, int, int]:
     return w.left, w.top, w.right, w.bottom
 
 
+def client_on_screen(hwnd) -> tuple[int, int, int, int]:
+    """The page's area on screen (the client area)."""
+    c = wintypes.RECT()
+    user32.GetClientRect(hwnd, ctypes.byref(c))
+    pt = wintypes.POINT(0, 0)
+    user32.ClientToScreen(hwnd, ctypes.byref(pt))
+    return pt.x, pt.y, pt.x + c.right, pt.y + c.bottom
+
+
+def animations_on(hwnd) -> tuple[int, int]:
+    """(Windows' minimize/maximize animation setting, DWM transitions disabled for this window)."""
+
+    class ANIMATIONINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.UINT), ("iMinAnimate", ctypes.c_int)]
+
+    a = ANIMATIONINFO(ctypes.sizeof(ANIMATIONINFO), 0)
+    user32.SystemParametersInfoW(0x0048, ctypes.sizeof(a), ctypes.byref(a), 0)  # SPI_GETANIMATION
+    off = ctypes.c_int(0)
+    ctypes.WinDLL("dwmapi").DwmGetWindowAttribute(
+        wintypes.HWND(hwnd), 3, ctypes.byref(off), ctypes.sizeof(off)
+    )  # DWMWA_TRANSITIONS_FORCEDISABLED
+    return a.iMinAnimate, off.value
+
+
 def click(x: int, y: int):
     user32.SetCursorPos(int(x), int(y))
     time.sleep(0.2)
@@ -124,8 +161,13 @@ def main(exe: str) -> int:
     try:
         hwnd = find_window(proc.pid)
         time.sleep(12)  # WebView2 starts and the page loads
-        style = user32.GetWindowLongW(hwnd, -16)
-        check(style & WS_CAPTION != WS_CAPTION, "no system title bar", hex(style))
+        style = user32.GetWindowLongW(hwnd, -16) & 0xFFFFFFFF
+        frame = WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX
+        check(style & frame == frame, "keeps the system frame, so Windows animates it", hex(style))
+        setting, disabled = animations_on(hwnd)
+        print(f"animation setting {setting}, transitions disabled for the window {disabled}", flush=True)
+        check(disabled == 0, "window transitions not disabled", disabled)
+        check(near(client_on_screen(hwnd), rect(hwnd), 0), "no system title bar (page fills the window)")
 
         # start from a known place that fits the runner's small screen (1024 x 720 work area),
         # so every edge and button stays on screen
@@ -140,11 +182,22 @@ def main(exe: str) -> int:
 
         click(*max_btn)
         time.sleep(1.5)
-        check(near(rect(hwnd), wa), "maximize fills the work area", rect(hwnd))
-        r = rect(hwnd)
+        check(bool(user32.IsZoomed(hwnd)), "maximize")
+        check(
+            near(client_on_screen(hwnd), wa, 0), "maximized page fills the work area", client_on_screen(hwnd)
+        )
+        r = client_on_screen(hwnd)
         click(r[2] - 69 * s, r[1] + 17 * s)  # now "restore down", same place
         time.sleep(1.5)
-        check(near(rect(hwnd), r0), "restore down", rect(hwnd))
+        check(not user32.IsZoomed(hwnd) and near(rect(hwnd), r0), "restore down", rect(hwnd))
+
+        click(r0[2] - 115 * s, r0[1] + 17 * s)  # minimize
+        time.sleep(1.5)
+        check(bool(user32.IsIconic(hwnd)), "minimize")
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE, as clicking the taskbar button does
+        time.sleep(1.5)
+        check(not user32.IsIconic(hwnd) and near(rect(hwnd), r0), "back from the taskbar", rect(hwnd))
+        user32.SetForegroundWindow(hwnd)
 
         drag(r0[0] + 25 * s, r0[1] + 20 * s, 30, 20)  # grab the header by the logo
         time.sleep(1)

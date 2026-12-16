@@ -1,16 +1,24 @@
-"""Our own title bar for the desktop window: move, resize, maximize without the system frame.
+"""Our own title bar for the desktop window on Windows.
 
-On Windows PySheets opens a frameless pywebview window so its header is the only title bar.
-A frameless window has no caption to drag and no border to resize, so the page draws the
-window buttons and edge handles and calls :class:`WindowChrome` through RPC. Positions and
-sizes are pywebview's logical pixels, which are the page's CSS pixels.
+The window keeps its normal Windows frame styles (caption, resize border, minimize and maximize
+boxes), so Windows still animates minimize, maximize / restore and close, and a maximized window
+leaves the taskbar visible. :func:`install_native_frame` hides the title bar Windows would draw:
+it answers ``WM_NCCALCSIZE`` so the whole window is page, and the page's header (with its own
+minimize / maximize / close buttons) is the title bar.
+
+The page can't be dragged or resized by Windows (it covers the frame), so it draws edge handles
+and reports pointer moves to :class:`WindowChrome` through RPC. Positions and sizes are
+pywebview's logical pixels, which are the page's CSS pixels.
 """
 
 from __future__ import annotations
 
+import logging
 import sys
 import threading
 from typing import Any
+
+log = logging.getLogger("pysheets")
 
 MIN_W, MIN_H = 960, 600
 EDGES = ("n", "s", "e", "w", "ne", "nw", "se", "sw")
@@ -27,19 +35,17 @@ except ImportError:  # pragma: no cover - exercised only without pywebview
         SOUTH = auto()
 
 
-def use_frameless() -> bool:
+def use_own_title_bar() -> bool:
     """Draw our own title bar (Windows only: elsewhere the system title bar stays)."""
     return sys.platform == "win32"
 
 
 class WindowChrome:
-    def __init__(self, window: Any, work_area=None):
+    def __init__(self, window: Any, zoomed=None):
         self.window = window
-        self._work_area = work_area or monitor_work_area
+        self.enabled = False  # set once the system title bar is hidden (install_native_frame)
+        self._zoomed = zoomed or _is_zoomed
         self._lock = threading.Lock()
-        self.maximized = False
-        self._native_max = False  # fell back to the system maximize (work area unknown)
-        self._normal: tuple[int, int, int, int] | None = None  # bounds before maximizing
         self._start: tuple[int, int, int, int] | None = None  # bounds when the drag began
         self._kind: str | None = None
 
@@ -47,8 +53,14 @@ class WindowChrome:
         w = self.window
         return int(w.x), int(w.y), int(w.width), int(w.height)
 
+    def maximized(self) -> bool:
+        try:
+            return bool(self._zoomed(self.window))
+        except Exception:  # noqa: BLE001 - window closing
+            return False
+
     def state(self) -> dict:
-        return {"maximized": self.maximized}
+        return {"maximized": self.maximized(), "own_title_bar": self.enabled}
 
     # ------------------------------------------------------------------ drag
 
@@ -66,17 +78,16 @@ class WindowChrome:
             self._kind = None
             if kind != "move" and kind not in EDGES:
                 return self.state()
-            if self.maximized:
-                if kind != "move" or self._native_max or not self._normal:
+            if self.maximized():
+                if kind != "move":
                     return self.state()  # a maximized window isn't resized from its edges
                 # dragging the title bar of a maximized window: back to its normal size,
                 # keeping the cursor at the same place along the title bar
-                _, _, w, h = self._normal
+                self.window.restore()
+                _, _, w, h = self._bounds()
                 ratio = client_x / page_w if page_w else 0.5
                 x, y = int(screen_x - ratio * w), int(screen_y - client_y)
-                self.window.resize(w, h)
                 self.window.move(x, y)
-                self.maximized = False
                 self._start = (x, y, w, h)
             else:
                 self._start = self._bounds()
@@ -115,37 +126,15 @@ class WindowChrome:
             self._start = None
 
     # ---------------------------------------------------------------- buttons
+    # The system maximize / restore / minimize / close: Windows animates them.
 
     def toggle_maximize(self) -> dict:
         with self._lock:
-            if self.maximized:
-                if self._native_max:
-                    self.window.restore()
-                elif self._normal:
-                    x, y, w, h = self._normal
-                    self.window.resize(w, h)
-                    self.window.move(x, y)
-                self.maximized = False
-                self._native_max = False
-                return self.state()
-            self._normal = self._bounds()
-            area = None
-            try:
-                area = self._work_area(self.window)
-            except Exception:  # noqa: BLE001 - fall back to the system maximize
-                area = None
-            if area:
-                # fill the screen's work area: a frameless window maximized by the system
-                # would also cover the taskbar
-                ax, ay, aw, ah = (int(round(v)) for v in area)
-                self.window.move(ax, ay)
-                self.window.resize(aw, ah)
-                self._native_max = False
+            if self.maximized():
+                self.window.restore()
             else:
                 self.window.maximize()
-                self._native_max = True
-            self.maximized = True
-            return self.state()
+        return self.state()
 
     def minimize(self) -> dict:
         self.window.minimize()
@@ -157,35 +146,109 @@ class WindowChrome:
         return self.state()
 
 
-def monitor_work_area(window: Any) -> tuple[float, float, float, float] | None:
-    """Work area (screen minus taskbar) of the monitor the window is on, in logical pixels."""
-    if sys.platform != "win32":
-        return None
+# ------------------------------------------------------------------- Windows
+
+WM_NCCALCSIZE = 0x0083
+WM_NCACTIVATE = 0x0086
+_procs: list = []  # keep the ctypes callbacks alive
+
+
+def _hwnd(window: Any) -> int:
+    return int(window.native.Handle.ToInt64())
+
+
+def _is_zoomed(window: Any) -> bool:
+    if sys.platform != "win32" or getattr(window, "native", None) is None:
+        return False
     import ctypes
     from ctypes import wintypes
 
-    class MONITORINFO(ctypes.Structure):
-        _fields_ = [
-            ("cbSize", wintypes.DWORD),
-            ("rcMonitor", wintypes.RECT),
-            ("rcWork", wintypes.RECT),
-            ("dwFlags", wintypes.DWORD),
-        ]
+    user32 = ctypes.WinDLL("user32")
+    user32.IsZoomed.argtypes = [wintypes.HWND]
+    return bool(user32.IsZoomed(_hwnd(window)))
 
-    user32 = ctypes.WinDLL("user32")  # own instance: argtypes don't leak into pywebview's calls
-    user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
-    user32.MonitorFromWindow.restype = wintypes.HMONITOR
-    user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MONITORINFO)]
-    user32.GetMonitorInfoW.restype = wintypes.BOOL
+
+def install_native_frame(window: Any, chrome: WindowChrome) -> bool:
+    """Hide the system title bar but keep the frame. Call on the window's thread before it shows
+    (pywebview's ``before_show`` event). Returns False, leaving the system title bar, on failure."""
+    try:
+        _subclass(window)
+        form = window.native
+        # if Windows Forms ever recreates the window handle, hide the title bar again
+        form.HandleCreated += lambda *_: _subclass(window)
+    except Exception:  # noqa: BLE001 - keep the normal title bar rather than fail to start
+        log.exception("Could not hide the system title bar")
+        return False
+    chrome.enabled = True
+    return True
+
+
+def _subclass(window: Any) -> None:
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32")
+    comctl32 = ctypes.WinDLL("comctl32")
+    lresult = ctypes.c_ssize_t
+    SUBCLASSPROC = ctypes.WINFUNCTYPE(
+        lresult,
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+        ctypes.c_size_t,
+        ctypes.c_size_t,
+    )
+    comctl32.SetWindowSubclass.argtypes = [wintypes.HWND, SUBCLASSPROC, ctypes.c_size_t, ctypes.c_size_t]
+    comctl32.SetWindowSubclass.restype = wintypes.BOOL
+    comctl32.DefSubclassProc.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    comctl32.DefSubclassProc.restype = lresult
+    user32.IsZoomed.argtypes = [wintypes.HWND]
     user32.GetDpiForWindow.argtypes = [wintypes.HWND]
     user32.GetDpiForWindow.restype = wintypes.UINT
+    user32.GetSystemMetricsForDpi.argtypes = [ctypes.c_int, wintypes.UINT]
+    user32.SetWindowPos.argtypes = [
+        wintypes.HWND,
+        wintypes.HWND,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        wintypes.UINT,
+    ]
 
-    hwnd = window.native.Handle.ToInt64()
-    mon = user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
-    info = MONITORINFO()
-    info.cbSize = ctypes.sizeof(MONITORINFO)
-    if not mon or not user32.GetMonitorInfoW(mon, ctypes.byref(info)):
-        return None
-    scale = (user32.GetDpiForWindow(hwnd) or 96) / 96
-    r = info.rcWork
-    return r.left / scale, r.top / scale, (r.right - r.left) / scale, (r.bottom - r.top) / scale
+    class NCCALCSIZE_PARAMS(ctypes.Structure):
+        _fields_ = [("rgrc", wintypes.RECT * 3), ("lppos", ctypes.c_void_p)]
+
+    @SUBCLASSPROC
+    def proc(hwnd, msg, wp, lp, _uid, _ref):
+        try:
+            if msg == WM_NCCALCSIZE and wp:
+                # the whole window is client area: no title bar or border drawn by Windows
+                if user32.IsZoomed(hwnd):
+                    # a maximized window hangs its (now invisible) frame off the screen edges:
+                    # keep the page inside the work area
+                    p = ctypes.cast(lp, ctypes.POINTER(NCCALCSIZE_PARAMS)).contents
+                    dpi = user32.GetDpiForWindow(hwnd) or 96
+                    pad = user32.GetSystemMetricsForDpi(92, dpi)  # SM_CXPADDEDBORDER
+                    fx = user32.GetSystemMetricsForDpi(32, dpi) + pad  # SM_CXFRAME
+                    fy = user32.GetSystemMetricsForDpi(33, dpi) + pad  # SM_CYFRAME
+                    r = p.rgrc[0]
+                    r.left += fx
+                    r.top += fy
+                    r.right -= fx
+                    r.bottom -= fy
+                return 0
+            if msg == WM_NCACTIVATE:
+                # don't let Windows repaint a title bar when the window (de)activates
+                return comctl32.DefSubclassProc(hwnd, msg, wp, -1)
+        except Exception:  # noqa: BLE001 - never let an error escape into Windows
+            pass
+        return comctl32.DefSubclassProc(hwnd, msg, wp, lp)
+
+    hwnd = _hwnd(window)
+    if not comctl32.SetWindowSubclass(hwnd, proc, 1, 0):
+        raise OSError("SetWindowSubclass failed")
+    _procs.append(proc)
+    # SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
+    user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0020 | 0x0002 | 0x0001 | 0x0004 | 0x0010)

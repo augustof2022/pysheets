@@ -595,7 +595,7 @@ def _app_update_install(wb, p):
     return st
 
 
-# ------------------------------------------------- window (frameless desktop window)
+# ----------------------------------------- window (desktop window with our own title bar)
 
 
 def _chrome(p):
@@ -608,7 +608,7 @@ def _chrome(p):
 @rpc("window.state", mutates=False, lock=False)
 def _window_state(wb, p):
     ch = (p.get("__ctx") or {}).get("chrome")
-    return ch.state() if ch is not None else {"maximized": False}
+    return ch.state() if ch is not None else {"maximized": False, "own_title_bar": False}
 
 
 @rpc("window.begin", mutates=False, lock=False)
