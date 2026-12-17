@@ -197,10 +197,18 @@ export default function Grid() {
       readTheme(),
     );
     g.attach(host);
+    // The grid draws its own scrolling; the host itself must never scroll. A focused editor
+    // whose cell is off screen (editing X2 while clicking A2 to pick a reference) made the
+    // browser scroll the host to reveal it, pushing the whole grid out of view (a black area).
+    const unscroll = () => {
+      if (host.scrollLeft || host.scrollTop) host.scrollLeft = host.scrollTop = 0;
+    };
+    host.addEventListener("scroll", unscroll);
     ctrl.current = g;
     A.setGrid(g);
     g.focus();
     return () => {
+      host.removeEventListener("scroll", unscroll);
       g.destroy();
       A.setGrid(null);
     };
@@ -302,7 +310,7 @@ export default function Grid() {
     const away = !!st.editorSheet && st.editorSheet !== st.sheetId;
     const ta = away ? document.querySelector<HTMLTextAreaElement>(".fbar-input textarea") : edRef.current?.querySelector("textarea");
     if (!ta) return;
-    ta.focus();
+    ta.focus({ preventScroll: true });
     const pos = ed.caret ?? ed.text.length;
     ta.setSelectionRange(pos, pos);
   }

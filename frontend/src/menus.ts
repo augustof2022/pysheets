@@ -65,6 +65,7 @@ export function cellMenu(hit: Hit): MenuItem[] {
     items.push({ label: "Apply formula to whole column", icon: "function", shortcut: `${MOD}+Enter`, run: () => A.fillColumn() });
   }
   items.push(
+    { label: "Convert formulas to values", icon: "clipboard-check", run: () => A.convertToValues() },
     { label: "Clear contents", icon: "eraser", shortcut: "Del", run: () => A.clearSelection("contents") },
     { label: "Clear formatting", icon: "eraser", run: () => A.clearSelection("formats") },
     { divider: true },
@@ -98,6 +99,7 @@ export function colHeaderMenu(c: number): MenuItem[] {
     { label: `Insert ${n > 1 ? n + " columns" : "column"} left`, icon: "columns", run: () => A.insertCols("left") },
     { label: `Insert ${n > 1 ? n + " columns" : "column"} right`, icon: "columns", run: () => A.insertCols("right") },
     { label: n > 1 ? `Delete ${n} columns` : `Delete column ${colLetters(c)}`, icon: "trash", danger: true, run: () => A.deleteCols() },
+    { label: "Convert formulas to values", icon: "clipboard-check", run: () => A.convertToValues() },
     { label: "Clear column", icon: "eraser", run: () => A.clearSelection("contents") },
     { divider: true },
     { label: "Sort sheet A → Z", icon: "sort-asc", run: () => A.sortBy(c, true) },
@@ -135,6 +137,7 @@ export function rowHeaderMenu(): MenuItem[] {
     { label: `Insert ${n > 1 ? n + " rows" : "row"} above`, icon: "rows", run: () => A.insertRows("above"), disabled: rect.r1 < 1 },
     { label: `Insert ${n > 1 ? n + " rows" : "row"} below`, icon: "rows", run: () => A.insertRows("below") },
     { label: n > 1 ? `Delete ${n}${A.isFiltered() ? " visible" : ""} rows` : "Delete row", icon: "trash", danger: true, run: () => A.deleteRows(), disabled: rect.r1 < 1 },
+    { label: "Convert formulas to values", icon: "clipboard-check", run: () => A.convertToValues() },
     { label: "Clear row", icon: "eraser", run: () => A.clearSelection("contents") },
     { divider: true },
     { label: `Freeze up to row ${A.sheetRow(rect.r2) + 1}`, icon: "snowflake", run: () => A.freezeAt(rect.r2 + 1, null) },
@@ -179,6 +182,7 @@ export const TOP_MENUS: TopMenu[] = [
         { divider: true },
         { label: "Fill down", icon: "arrow-down", shortcut: `${MOD}+D`, run: () => A.fillDown() },
         { label: "Apply formula to column", icon: "function", shortcut: `${MOD}+Enter`, run: () => A.fillColumn() },
+        { label: "Convert formulas to values", icon: "clipboard-check", run: () => A.convertToValues() },
         { label: "Clear contents", icon: "eraser", shortcut: "Del", run: () => A.clearSelection("contents") },
       ];
     },

@@ -1,5 +1,6 @@
 import {
   AlignCenter,
+  ClipboardCheck,
   Link2,
   BookOpen,
   RefreshCw,
@@ -74,6 +75,7 @@ const MAP: Record<string, LucideIcon> = {
   "chevron-down": ChevronDown,
   "chevron-right": ChevronRight,
   clipboard: Clipboard,
+  "clipboard-check": ClipboardCheck,
   columns: Columns3,
   command: Command,
   copy: Copy,

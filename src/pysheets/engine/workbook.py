@@ -841,6 +841,64 @@ class Workbook:
         self._touch(sh)
         return {"ok": True}
 
+    def formulas_to_values(
+        self, sheet_id: str, r1: int, c1: int, r2: int, c2: int, view: bool = False
+    ) -> dict:
+        """Replace the formulas in a range by the values they show (like copy, paste values).
+
+        Results are already stored in the table, so the values stay as they are and only the
+        formulas go: the cells stop recalculating. A FILTER / array result that overlaps the
+        range is kept whole; a column formula keeps running in rows outside the range. On a
+        filtered view only the rows it shows are converted.
+        """
+        sh = self.sheet(sheet_id)
+        r2 = min(r2, sh.nrows)
+        c2 = min(c2, len(sh.columns) - 1)
+        if c2 < c1 or r2 < r1:
+            return {"ok": True, "converted": 0}
+        rowset = set(self._view_rows(sh, r1, r2)) if view and sh.view_table else None
+
+        def hits(a: int, b: int) -> list[int] | bool:
+            """Selected rows within a..b (True when that is all of them)."""
+            if rowset is None:
+                lo, hi = max(a, r1), min(b, r2)
+                if lo > hi:
+                    return []
+                return True if (lo, hi) == (a, b) else list(range(lo, hi + 1))
+            rows = sorted(r for r in rowset if a <= r <= b)
+            return True if len(rows) == b - a + 1 else rows
+
+        cells, columns = [], []
+        for f in self.formulas.values():
+            if f.sheet_id != sh.id:
+                continue
+            try:
+                c = sh.col_index(f.col_id)
+            except KeyError:
+                continue
+            if f.kind == "cell":
+                h, w = f.spill or (1, 1)
+                if overlaps(c, c + w - 1, c1, c2) and hits(f.row, f.row + h - 1):
+                    cells.append(f)
+            elif c1 <= c <= c2:
+                end = f.row_end if f.row_end is not None else sh.nrows
+                rows = hits(f.row, end)
+                if rows:
+                    columns.append((f, rows))
+        if not cells and not columns:
+            return {"ok": True, "converted": 0}
+        self._begin("Convert to values", [])
+        for f in cells:
+            del self.formulas[f.id]
+        for f, rows in columns:
+            if rows is True:
+                del self.formulas[f.id]
+            else:
+                have = set(f.exceptions)
+                f.exceptions.extend(r for r in rows if r not in have)
+        self._touch(sh)
+        return {"ok": True, "converted": len(cells) + len(columns)}
+
     def _rows_text(self, sh: Sheet, rows: list[int], c1: int, c2: int, limit: int) -> dict:
         if len(rows) * (c2 - c1 + 1) > limit:
             raise EngineError("Selection is too large to copy to the clipboard. Use Export instead.")

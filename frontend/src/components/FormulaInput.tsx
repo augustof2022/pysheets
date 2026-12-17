@@ -143,7 +143,7 @@ export default function FormulaInput(p: Props) {
 
   useLayoutEffect(() => {
     if (p.autoFocus && ref.current) {
-      ref.current.focus();
+      ref.current.focus({ preventScroll: true });
       const pos = p.caret ?? p.value.length;
       ref.current.setSelectionRange(pos, pos);
     }

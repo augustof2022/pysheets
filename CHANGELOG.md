@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- **Convert formulas to values:** select a column (or any cells), right-click and choose **Convert formulas to values**. The cells keep what they show and the formulas are removed, like copying and pasting as values in Google Sheets, so the sheet no longer recalculates them. A FILTER result is kept whole; a column formula keeps working in rows outside the selection. On a filtered view only the visible rows are converted. One Undo brings the formulas back. Also in the Edit menu and on row headers.
+- **The grid no longer goes black while you write a formula:** editing a formula in a far-right cell (say X2) and clicking a far-left cell (say A2) to pick it pushed the whole grid out of view, leaving a black area until the formula was finished. The grid now stays in place.
+- **FILTER as a lookup is much faster:** `=FILTER(Other!B:B, Other!A:A=A2)` (or `INDEX(FILTER(…), 1)`) filled down a column compared every row with every row of the other tab. On 5,000 × 2,500 rows it took about 10 seconds, and every later sort, undo or edit waited again. It now takes a fraction of a second, with the same matches (including ones that differ only by spaces, case or leading zeros).
+
 ## 0.5.10
 - **Save As works again:** saving from the desktop app stopped with "CSV (comma-separated) (*.csv) is not a valid file filter" and no save dialog appeared. The dialog now opens and every format (PySheets, Excel, CSV, TSV, Parquet, JSON) can be chosen.
 
