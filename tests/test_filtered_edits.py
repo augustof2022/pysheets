@@ -183,3 +183,60 @@ def test_undo_restores_filtered_edit(wb, fsheet):
     wb.undo()
     wb.toggle_filter(fsheet.id, False)
     assert grid(wb, fsheet, 1, 11, 0, 3) == before
+
+
+def test_paste_one_value_fills_selected_visible_rows(wb, fsheet):
+    """Copy one cell, select a range on the filtered view, paste: every visible row in it gets it."""
+    clip = wb.get_range_text(fsheet.id, 1, 2, 1, 2, view=True)  # C2 = "n2"
+    before = snapshot(wb, fsheet)
+    res = wb.paste_internal(
+        fsheet.id,
+        {"sheet": fsheet.id, "token": clip["token"], "r1": 1, "c1": 2, "r2": 1, "c2": 2},
+        3,
+        2,
+        view=True,
+        to=(5, 2),
+    )
+    assert res["skipped"] == 0
+    after = hidden_untouched(wb, fsheet, before)
+    assert [after[r - 1][2] for r in VISIBLE] == ["n2", "n5", "n2", "n2", "n2"]  # visual rows 3-5
+
+
+def test_paste_text_value_fills_selected_visible_rows_and_columns(wb, fsheet):
+    before = snapshot(wb, fsheet)
+    res = wb.set_range(fsheet.id, 1, 2, [["x"]], view=True, to=(5, 3))
+    assert res["skipped"] == 0
+    hidden_untouched(wb, fsheet, before)
+    cd = grid(wb, fsheet, 1, 11, 2, 4)
+    assert [cd[r - 1] for r in VISIBLE] == [["x", "x"]] * 5
+    assert [cd[r - 1][1] for r in HIDDEN] == [None] * 5
+
+
+def test_paste_tiles_a_block_only_by_whole_multiples(wb, fsheet):
+    before = snapshot(wb, fsheet)
+    wb.set_range(fsheet.id, 1, 2, [["a"], ["b"]], view=True, to=(4, 2))  # 4 rows = 2 × 2
+    after = hidden_untouched(wb, fsheet, before)
+    assert [after[r - 1][2] for r in VISIBLE] == ["a", "b", "a", "b", "n10"]
+    wb.toggle_filter(fsheet.id, True)
+    wb.set_filter(fsheet.id, 0, {"include": ["y"]})
+    wb.set_range(fsheet.id, 1, 2, [["p"], ["q"]], view=True, to=(5, 2))  # 5 rows: pasted once
+    after = hidden_untouched(wb, fsheet, before)
+    assert [after[r - 1][2] for r in VISIBLE] == ["p", "q", "a", "b", "n10"]
+
+
+def test_paste_formula_into_selected_visible_rows(wb, fsheet):
+    wb.set_cell(fsheet.id, 2, 3, "=B3*2")  # D2 on visual row 1
+    before = snapshot(wb, fsheet)
+    wb.paste_internal(
+        fsheet.id,
+        {"sheet": fsheet.id, "r1": 2, "c1": 3, "r2": 2, "c2": 3},
+        2,
+        3,
+        view=True,
+        to=(5, 3),
+    )
+    hidden_untouched(wb, fsheet, before)
+    wb.toggle_filter(fsheet.id, False)
+    col_d = [r[0] for r in grid(wb, fsheet, 1, 11, 3, 4)]
+    assert [col_d[r - 1] for r in VISIBLE] == [r * 20 for r in VISIBLE]  # =B{row}*2 on each visible row
+    assert [col_d[r - 1] for r in HIDDEN] == [None] * 5

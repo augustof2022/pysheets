@@ -177,6 +177,25 @@ def test_paste_internal_shifts_formulas(wb):
     assert any(f.text == "=C6*2" for f in wb.formulas.values())
 
 
+def test_paste_fills_a_selected_range(wb):
+    sh = wb.add_sheet("T")
+    wb.set_range(sh.id, 1, 0, [["7", "=A2*2"]])
+    wb.paste_internal(sh.id, {"sheet": sh.id, "r1": 1, "c1": 0, "r2": 1, "c2": 0}, 3, 0, to=(6, 0))
+    assert [r[0] for r in grid(wb, sh, 1, 8, 0, 1)] == [7, None, 7, 7, 7, 7, None]
+    # a 1×2 block repeated down 3 rows and across twice; the formula shifts to each copy
+    wb.paste_internal(sh.id, {"sheet": sh.id, "r1": 1, "c1": 0, "r2": 1, "c2": 1}, 3, 2, to=(5, 5))
+    assert grid(wb, sh, 3, 6, 2, 6) == [[7, 14, 7, 14], [7, 14, 7, 14], [7, 14, 7, 14]]
+    texts = {(f.row, sh.col_index(f.col_id)): f.text for f in wb.formulas.values() if f.sheet_id == sh.id}
+    assert texts[(3, 3)] == "=C4*2" and texts[(3, 5)] == "=E4*2"
+    wb.undo()  # one paste, one undo step
+    assert grid(wb, sh, 3, 6, 2, 6) == [[None] * 4] * 3
+    # text from outside the app, and a selection that is not a whole multiple: pasted once
+    wb.set_range(sh.id, 10, 0, [["a"], ["b"]], to=(14, 0))
+    assert [r[0] for r in grid(wb, sh, 10, 15, 0, 1)] == ["a", "b", None, None, None]
+    wb.set_range(sh.id, 10, 1, [["a"], ["b"]], to=(13, 1))
+    assert [r[0] for r in grid(wb, sh, 10, 14, 1, 2)] == ["a", "b", "a", "b"]
+
+
 def test_strict_validation_rejects(wb, sales):
     F.add_validation(
         wb,

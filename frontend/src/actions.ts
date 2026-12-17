@@ -272,16 +272,21 @@ export async function pasteText(text: string) {
   if (!sh) return;
   const { clip, sel } = get();
   const filtered = !!sh.filtered;
+  const internal = !!clip && normalizeNl(clip.text) === normalizeNl(text);
+  const target = pasteTarget(internal && clip!.cut);
   // on a filtered view the target is the active *visual* row; lines go to visible rows only
-  const row = filtered ? sel.active.r : sheetRow(sel.active.r);
-  const col = sel.active.c;
-  if (clip && normalizeNl(clip.text) === normalizeNl(text)) {
+  const row = target ? target.r1 : filtered ? sel.active.r : sheetRow(sel.active.r);
+  const col = target ? target.c1 : sel.active.c;
+  // a selected range is filled by repeating what was copied (on a filtered view, visible rows only)
+  const to = target ? { r2: target.r2, c2: target.c2 } : {};
+  if (internal && clip) {
     const res = await call<{ skipped?: number; rows?: number }>("range.paste", {
       sheet: sh.id,
       src: { sheet: clip.sheet, r1: clip.r1, c1: clip.c1, r2: clip.r2, c2: clip.c2, token: clip.token },
       row,
       col,
       view: filtered,
+      ...to,
     });
     skippedNote(res?.skipped);
     if (clip.cut) {
@@ -292,14 +297,33 @@ export async function pasteText(text: string) {
   } else {
     const rows = parseTsv(text);
     if (!rows.length) return;
-    const res = await call<{ skipped?: number }>("range.set", { sheet: sh.id, row, col, values: rows, view: filtered }, { label: "Pasting" });
+    const res = await call<{ skipped?: number }>("range.set", { sheet: sh.id, row, col, values: rows, view: filtered, ...to }, { label: "Pasting" });
     skippedNote(res?.skipped);
-    if (rows.length > 1 || rows[0].length > 1) {
+    if (!target && (rows.length > 1 || rows[0].length > 1)) {
       grid?.selectRect({ r1: sel.active.r, c1: col, r2: sel.active.r + rows.length - 1, c2: col + Math.max(...rows.map((r) => r.length)) - 1 });
     }
   }
   invalidate();
   refreshCell();
+}
+
+/**
+ * The selected range a paste should fill, or null to paste once at the active cell: only for a
+ * single multi-cell selection, and never for a cut.  Rows are visual on a filtered view; a whole
+ * row or column selection stops at the last row or column of the sheet.
+ */
+function pasteTarget(cut: boolean): Rect | null {
+  const sh = currentSheet();
+  const { sel } = get();
+  if (!sh || cut || sel.ranges.length !== 1) return null;
+  const rect = primaryRect();
+  if (rect.r1 === rect.r2 && rect.c1 === rect.c2) return null;
+  const lastRow = sh.filtered ? sh.nview : sh.nrows;
+  const r2 = rect.r2 > lastRow + 100 ? Math.max(lastRow, rect.r1) : rect.r2;
+  const c2 = rect.c2 > sh.ncols + 50 ? Math.max(sh.ncols - 1, rect.c1) : rect.c2;
+  // a selection that starts on the header row (e.g. a whole column) fills the data rows only
+  const t = { r1: rect.r1 === 0 ? 1 : rect.r1, c1: rect.c1, r2: sh.filtered ? Math.min(r2, sh.nview) : r2, c2 };
+  return t.r2 < t.r1 ? null : t;
 }
 
 function skippedNote(n: number | undefined) {
