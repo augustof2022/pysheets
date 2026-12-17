@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.9
 - **Paste fills the selected range, also on a filtered view:** copy a cell, select a range and paste, and every cell in the range gets the value, not just the first one. With a filter on, only the rows the filter shows get it; hidden rows stay as they were. A copied block of several cells is repeated when the selection is a whole number of copies of it (2 rows into 6 selected rows pastes it 3 times), as in Excel; otherwise it's pasted once at the top left of the selection. Formulas shift to each copy, and one Undo reverses the whole paste. Cut and paste still moves the cells once.
 
 ## 0.5.8
