@@ -12,6 +12,7 @@ from .connectors.google import GoogleClient, GoogleError
 from .engine import features as F
 from .engine import io as IO
 from .engine import links as L
+from .engine import query as QY
 from .engine.workbook import EngineError, Workbook
 from .formula.compiler import ALL_FUNCTIONS, FormulaError
 from .formula.parser import FormulaSyntaxError
@@ -471,6 +472,29 @@ def _pivot_create(wb, p):
 @rpc("pivot.preview", mutates=False)
 def _pivot_preview(wb, p):
     return F.pivot_preview(wb, p["spec"])
+
+
+# ------------------------------------------------------------- query tabs
+
+
+@rpc("query.fields", mutates=False)
+def _query_fields(wb, p):
+    return QY.fields_info(wb, p.get("sources") or [])
+
+
+@rpc("query.preview", mutates=False)
+def _query_preview(wb, p):
+    return QY.preview(wb, p["spec"], p.get("limit", 50))
+
+
+@rpc("query.values", mutates=False)
+def _query_values(wb, p):
+    return QY.values(wb, p.get("sources") or [], p["field"], p.get("search", ""), p.get("limit", 500))
+
+
+@rpc("query.run")
+def _query_run(wb, p):
+    return QY.run(wb, p["spec"], p.get("dest"))
 
 
 # --------------------------------------------------------------------- io

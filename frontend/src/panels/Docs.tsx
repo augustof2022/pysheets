@@ -285,7 +285,7 @@ const SECTIONS: Section[] = [
     id: "data",
     title: "Data tools",
     icon: SlidersHorizontal,
-    keywords: "filter sort pivot find replace duplicates validation dropdown clean trim split statistics profile visible hidden rows key match lookup mismatch normalise",
+    keywords: "filter sort pivot find replace duplicates validation dropdown clean trim split statistics profile visible hidden rows key match lookup mismatch normalise query select where consolidate combine stack append union tabs columns conditions",
     body: () => (
       <>
         <Table
@@ -299,6 +299,17 @@ const SECTIONS: Section[] = [
               </span>,
             ],
             [<b key="s">Sort</b>, "Sort A → Z / Z → A buttons, or the column header menu. The whole sheet is sorted by the active column."],
+            [
+              <b key="q">Query tabs</b>,
+              <span key="q2">
+                Data → Query tabs… opens a side panel that works like a <C>SELECT … WHERE …</C> query, without writing one. <b>Tabs:</b> tick one or more tabs; their rows are stacked and columns with the same header line up
+                (case and spaces don't matter), so the same report from several months or offices becomes one list. <b>Columns:</b> tick the ones to return and drag them into order; <i>Source tab</i> adds the name of the tab
+                each row came from. <b>Only rows where:</b> add conditions such as <i>Status is open</i>, <i>Region is any of North, East</i>, <i>Amount is greater than 1000</i>, <i>Date is after 1/31/2026</i> or <i>Note is
+                empty</i>, and keep rows that match all or any of them. Optionally sort and remove duplicate rows. A live preview shows the result and the row count. <b>Put the result in</b> a new tab, or an existing tab
+                (replace its data, or add the rows below it, matching columns by header). The result is plain values: edit it, add columns and formulas like any tab. The settings stay with the result tab (filter
+                icon on the tab), so Data → Edit query… changes them and <b>Update tab</b> re-runs it; you are asked first if the tab was edited since. Undo reverses every run.
+              </span>,
+            ],
             [<b key="p">Pivot table</b>, "Data → Pivot table…: pick rows, columns and values (SUM, COUNT, COUNTA, COUNTUNIQUE, AVERAGE, MIN, MAX, MEDIAN, STDEV). A live preview updates as you build it, and the pivot refreshes when the source data changes."],
             [<b key="r">Find & replace</b>, <span key="r2"><K>{MOD}+F</K> / <K>{MOD}+H</K>. Type, then press <K>Enter</K> to search (<K>Shift+Enter</K> for the previous match); a spinner shows while it runs. Options: match case, entire cell, regular expressions, all sheets.</span>],
             [<b key="d">Duplicates</b>, "Data → Find duplicates…: choose the columns that define a duplicate, then count, highlight, mark, or remove extra copies."],

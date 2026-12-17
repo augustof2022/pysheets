@@ -1,4 +1,4 @@
-import { Cloud, Command, Moon, Plus, Sun, X, ChevronDown, Sheet as SheetIcon, AlertTriangle, CheckCircle2, Info as InfoIcon, Loader2, FunctionSquare, Link2, FilePlus, Download } from "lucide-react";
+import { Cloud, Command, Moon, Plus, Sun, X, ChevronDown, Sheet as SheetIcon, AlertTriangle, CheckCircle2, Info as InfoIcon, Loader2, FunctionSquare, Link2, FilePlus, Download, ListFilter } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as A from "../actions";
 import { autoNumber } from "../format";
@@ -228,6 +228,7 @@ export function SheetTabs() {
         { label: "Rename", icon: "type", run: () => (setName(s.name), setRenaming(id)) },
         { label: "Duplicate", icon: "copy", run: () => call("sheet.duplicate", { sheet: id }) },
         { label: "Export this tab…", icon: "download", run: () => (selectSheet(id), useApp.setState({ dialog: "export", dialogProps: { scope: "sheet" } })) },
+        ...(s.query ? [{ label: "Edit query…", icon: "query", run: () => (selectSheet(id), A.openQuery(id)) }] : []),
         { divider: true },
         { label: "Move left", icon: "chevron-right", disabled: sheets[0]?.id === id, run: () => call("sheet.move", { sheet: id, index: sheets.findIndex((t) => t.id === id) - 1 }) },
         { label: "Move right", icon: "chevron-right", disabled: sheets[sheets.length - 1]?.id === id, run: () => call("sheet.move", { sheet: id, index: sheets.findIndex((t) => t.id === id) + 1 }) },
@@ -290,6 +291,8 @@ export function SheetTabs() {
           >
             {s.pivot ? (
               <span className="tab-badge">⊞</span>
+            ) : s.query ? (
+              <ListFilter size={13} className="tab-icon" data-tip="Made by Query tabs" data-tip-desc="Data → Edit query… changes and updates it" />
             ) : s.link?.kind === "file" ? (
               <Link2 size={13} className="tab-icon linked" data-tip={`Linked to ${s.link.book}`} data-tip-desc={s.link.path} />
             ) : s.link ? (

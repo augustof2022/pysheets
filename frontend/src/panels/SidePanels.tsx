@@ -5,23 +5,10 @@ import { rpc } from "../api";
 import { scaleAt } from "../grid/GridController";
 import { autoNumber, colLetters } from "../format";
 import { usePresence } from "../components/Menu";
-import { call, closePanel, currentSheet, primaryRect, query, selectSheet, toast, useApp } from "../store";
+import { call, currentSheet, primaryRect, query, selectSheet, toast, useApp } from "../store";
 import type { CondFormat, PivotSpec, SheetInfo, Validation } from "../types";
-
-function PanelShell({ title, children, footer }: { title: string; children: React.ReactNode; footer?: React.ReactNode }) {
-  return (
-    <>
-      <div className="panel-head">
-        <h3>{title}</h3>
-        <button className="icon-btn" onClick={closePanel}>
-          <X size={18} />
-        </button>
-      </div>
-      <div className="panel-body">{children}</div>
-      {footer && <div className="panel-foot">{footer}</div>}
-    </>
-  );
-}
+import { PanelShell } from "./PanelShell";
+import { QueryPanel } from "./QueryPanel";
 
 function selectedColumns(sh: SheetInfo): string[] {
   const out: string[] = [];
@@ -728,6 +715,7 @@ function CleanPanel() {
 
 export function SidePanel() {
   const panel = useApp((s) => s.panel);
+  const props = useApp((s) => s.panelProps); // a new target (e.g. a just-made result tab) remounts the panel
   const { mounted, state } = usePresence(!!panel, 220);
   const [shown, setShown] = useState(panel);
   useEffect(() => {
@@ -736,8 +724,9 @@ export function SidePanel() {
   if (!mounted || !currentSheet()) return null;
   const which = panel || shown;
   return (
-    <aside className="side-panel" data-state={state}>
-      {which === "pivot" && <PivotPanel key={(useApp.getState().panelProps.target as string) || "new"} />}
+    <aside className={`side-panel${which === "query" ? " wide" : ""}`} data-state={state}>
+      {which === "pivot" && <PivotPanel key={(props.target as string) || "new"} />}
+      {which === "query" && <QueryPanel key={(props.target as string) || String(props.nonce ?? "new")} />}
       {which === "cf" && <CondFormatPanel />}
       {which === "dv" && <ValidationPanel />}
       {which === "dups" && <DuplicatesPanel />}
