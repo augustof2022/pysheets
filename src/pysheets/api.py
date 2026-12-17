@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import traceback
 from collections.abc import Callable
 from typing import Any
@@ -714,6 +715,25 @@ def _paths_reveal(wb, p):
     return {"path": str(target)}
 
 
+_FILTER = re.compile(r"^\s*(.*?)\s*\((\*[^()]*)\)\s*$")
+
+
+def _file_types(types, default):
+    """Filters for pywebview's file dialog, which only accepts `Name (*.ext;*.ext)` where the
+    name is letters, digits and spaces: "CSV (comma-separated) (*.csv)" makes the dialog fail
+    with "... is not a valid file filter", so other characters in the name become spaces."""
+    out = []
+    for t in types or default:
+        m = _FILTER.match(str(t))
+        if not m:
+            continue
+        name = " ".join(re.sub(r"[^\w ]+", " ", m.group(1)).split()) or "Files"
+        exts = ";".join(e for e in m.group(2).split(";") if re.fullmatch(r"\*(?:\.(?:\w+|\*))*", e))
+        if exts:
+            out.append(f"{name} ({exts})")
+    return tuple(out) or tuple(default)
+
+
 @rpc("dialog.open", mutates=False, lock=False)
 def _dialog_open(wb, p):
     ctx = p.get("__ctx") or {}
@@ -722,13 +742,13 @@ def _dialog_open(wb, p):
         return {"unsupported": True}
     import webview
 
-    types = tuple(
-        p.get("types")
-        or (
+    types = _file_types(
+        p.get("types"),
+        (
             "Spreadsheets (*.csv;*.tsv;*.txt;*.xlsx;*.xlsm;*.xls;*.parquet;*.json;*.pysheets;"
             "*.sqlite;*.db;*.duckdb)",
             "All files (*.*)",
-        )
+        ),
     )
     from .paths import workbooks_dir
 
@@ -774,7 +794,7 @@ def _dialog_save(wb, p):
         kind,
         directory=str(folder),
         save_filename=name,
-        file_types=tuple(p.get("types") or ("All files (*.*)",)),
+        file_types=_file_types(p.get("types"), ("All files (*.*)",)),
     )
     if not res:
         return {"path": None}
