@@ -98,6 +98,27 @@ export interface PivotSpec {
   error?: string | null;
 }
 
+/** One condition of Data > Query tabs: keep rows whose column `field` (a header key) matches. */
+export interface QueryCondition {
+  field: string;
+  name?: string; // the column's header, for messages
+  op: string;
+  value?: string;
+  value2?: string;
+  values?: unknown[]; // "in" / "not_in"; null means blank cells
+}
+
+/** Data > Query tabs settings, kept on the tab they made. */
+export interface QuerySpec {
+  sources: string[];
+  columns: string[];
+  conditions: QueryCondition[];
+  match?: "all" | "any";
+  distinct?: boolean;
+  sort?: { field: string; name?: string; desc?: boolean }[];
+  ran_version?: number; // the tab's version right after the query last wrote it
+}
+
 export interface SheetInfo {
   id: string;
   name: string;
@@ -115,6 +136,7 @@ export interface SheetInfo {
   cond_formats: CondFormat[];
   validations: Validation[];
   pivot: PivotSpec | null;
+  query: QuerySpec | null;
   tab_color: string | null;
   version: number;
   row_height: number;

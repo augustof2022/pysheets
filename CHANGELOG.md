@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- **Query tabs (combine, pick columns, filter):** Data → Query tabs… opens a side panel that works like a `SELECT … WHERE …` query, without writing one. Tick one or more tabs and their rows are stacked into one list, with columns that have the same header lined up (case and spaces don't matter). Tick the columns to return and drag them into order; **Source tab** adds the name of the tab each row came from. Add conditions to keep only the rows you want: *is*, *is not*, *is any of* / *is none of* (tick values from a list with counts), *contains*, *starts with*, *greater than*, *between*, *is after* (dates typed as 1/31/2026 work), *is empty*… and match all or any of them. Sort and remove duplicate rows if you like. A live preview shows the first rows and how many match.
+- **The result is a normal tab you can edit:** put it in a new tab, or in an existing tab (replace its data, or add the rows below it with columns matched by header). It holds plain values, so you can change cells and add columns and formulas. The tab keeps its query (a filter icon on the tab): Data → **Edit query…** reopens the settings and **Update tab** runs them again, asking first if you edited the tab since. Undo reverses every run.
+
 ## 0.5.7
 - **Windows animations are back:** minimizing slides the window down into the taskbar, maximize and restore down animate between sizes, closing fades the window out, and clicking the taskbar button brings it back with the same animation. Windows draws these with its own easing. The header is still the only title bar. Maximize now uses Windows' own maximize, so Win+Up / Win+Down and the taskbar also work, and the maximize / restore icon follows them.
 

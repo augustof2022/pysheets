@@ -1033,6 +1033,9 @@ def save_workbook(wb: Workbook, path: str) -> dict:
             "formulas": [f.to_dict() for f in wb.formulas.values()],
             "scripts": wb.scripts,
             "match_mode": wb.match_mode,
+            # Query tabs settings, by tab id (kept out of the tab entries: PySheets 0.5.7 and
+            # older refuse tab entries with keys they don't know)
+            "queries": {s.id: s.query for s in wb.sheets if s.query},
         }
         wb.con.execute(f"CREATE TABLE {alias}.{MATCH_FLAGS} AS SELECT * FROM {MATCH_FLAGS}")
         wb.con.execute(f"CREATE TABLE {alias}.__pysheets_meta (k VARCHAR, v VARCHAR)")
@@ -1154,6 +1157,7 @@ def _clean_meta(m: dict) -> dict:
     m = dict(m)
     m["view_table"] = None
     m["nview"] = 0
+    m.pop("query", None)  # saved under "queries" (see save_workbook)
     return m
 
 
@@ -1169,6 +1173,9 @@ def open_workbook(wb: Workbook, path: str) -> dict:
             wb.con.execute(f"DROP TABLE IF EXISTS {q(sh.table)}")
             wb._drop_view(sh)
         sheets = [Sheet.from_meta(m) for m in meta["sheets"]]
+        queries = meta.get("queries") or {}
+        for sh in sheets:
+            sh.query = queries.get(sh.id) or sh.query
         for sh in sheets:
             wb.con.execute(
                 f"CREATE TABLE {q(sh.table)} AS SELECT * FROM {alias}.{q(sh.table)} ORDER BY __rid"

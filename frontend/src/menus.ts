@@ -292,6 +292,7 @@ export const TOP_MENUS: TopMenu[] = [
         { label: "Copy filtered rows to a new tab", icon: "file-plus", disabled: !sh?.filtered, run: () => A.filteredToNewTab() },
         { label: "Export filtered rows…", icon: "download", disabled: !sh?.filtered, run: () => A.exportFiltered() },
         { label: "Pivot table…", icon: "table", run: () => A.openPivot() },
+        { label: sh?.query ? "Edit query…" : "Query tabs…", icon: "query", run: () => A.openQuery() },
         { divider: true },
         { label: "Data validation…", icon: "shield", run: () => openPanel("dv") },
         { label: "Find duplicates…", icon: "copy-check", run: () => openPanel("dups", { cols: [c] }) },

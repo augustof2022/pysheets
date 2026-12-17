@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
 from ..formula.compiler import duck_to_typ
@@ -82,6 +82,7 @@ class Sheet:
     row_height: int = 26
     source: str | None = None
     link: dict | None = None  # data connection (Google Sheets, ...) used by Refresh
+    query: dict | None = None  # Data > Query tabs settings that made this tab (to edit / update it)
 
     def col_index(self, col_id: str) -> int:
         for i, c in enumerate(self.columns):
@@ -120,6 +121,7 @@ class Sheet:
             "row_height": self.row_height,
             "source": self.source,
             "link": self.link,
+            "query": self.query,
         }
 
     def to_meta(self) -> dict:
@@ -129,7 +131,8 @@ class Sheet:
 
     @classmethod
     def from_meta(cls, d: dict) -> Sheet:
-        d = dict(d)
+        known = {f.name for f in fields(cls)}
+        d = {k: v for k, v in d.items() if k in known}  # keys a newer PySheets saved are ignored
         d.setdefault("merges", [])
         cols = [Column(**c) for c in d.pop("columns")]
         sh = cls(**d)

@@ -675,6 +675,13 @@ export function openPivot() {
   openPanel("pivot", { source: currentSheet()?.pivot?.source ?? currentSheet()?.id, target: currentSheet()?.pivot ? currentSheet()?.id : null });
 }
 
+/** Data > Query tabs: edit the query that made `sheetId` (or the current tab), else start one from it. */
+export function openQuery(sheetId?: string) {
+  const sh = sheetId ? useApp.getState().info?.sheets.find((s) => s.id === sheetId) : currentSheet();
+  if (sh?.query) openPanel("query", { target: sh.id });
+  else openPanel("query", { sources: sh ? [sh.id] : [], nonce: Date.now() });
+}
+
 export function openImport() {
   openDialog("import");
 }

@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { rpc, RpcError } from "./api";
 import type { CellInfo, Rect, Selection, SheetInfo, Stats, WorkbookInfo } from "./types";
 
-export type PanelKind = "pivot" | "cf" | "dv" | "dups" | "profile" | "clean";
+export type PanelKind = "pivot" | "cf" | "dv" | "dups" | "profile" | "clean" | "query";
 export type DialogKind = "import" | "export" | "sql" | "shortcuts" | "about" | "split" | "google" | "docs" | "link" | "match" | "keepformat" | "saveas";
 
 export interface ScriptLine {
