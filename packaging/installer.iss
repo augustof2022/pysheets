@@ -1,7 +1,7 @@
 ; Inno Setup script: wraps dist\PySheets into PySheets-Setup.exe
-;   iscc /DAppVersion=0.5.10 packaging\installer.iss
+;   iscc /DAppVersion=0.5.11 packaging\installer.iss
 #ifndef AppVersion
-  #define AppVersion "0.5.10"
+  #define AppVersion "0.5.11"
 #endif
 
 [Setup]
