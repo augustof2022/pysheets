@@ -880,6 +880,7 @@ kbd {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  overflow: clip; /* not even focus or caret moves may scroll it (the grid scrolls itself) */
   outline: none;
   user-select: none;
 }

@@ -388,6 +388,23 @@ export async function clearSelection(what: "contents" | "formats" | "all" = "con
   refreshCell();
 }
 
+/** Keep what the formulas in the selection show and drop the formulas (copy, paste values). */
+export async function convertToValues() {
+  const sh = currentSheet();
+  if (!sh) return;
+  const filtered = !!sh.filtered;
+  const rects = filtered ? get().sel.ranges.map(viewRect) : selectionRects();
+  let n = 0;
+  for (const r of rects) {
+    const res = await call<{ converted: number }>("range.to_values", { sheet: sh.id, ...r, view: filtered }, { label: "Converting to values" });
+    n += res?.converted ?? 0;
+  }
+  if (!n) toast("No formulas in the selection", "info");
+  else toast(`Formulas replaced by their values${filtered ? " in the visible rows" : ""}. Undo brings them back.`, "success");
+  invalidate();
+  refreshCell();
+}
+
 export async function fillRange(src: Rect, dst: Rect) {
   if (isFiltered()) {
     const s = viewRect(src);

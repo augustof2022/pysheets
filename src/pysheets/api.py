@@ -269,6 +269,11 @@ def _range_clear(wb, p):
     )
 
 
+@rpc("range.to_values")
+def _range_to_values(wb, p):
+    return wb.formulas_to_values(p["sheet"], p["r1"], p["c1"], p["r2"], p["c2"], view=bool(p.get("view")))
+
+
 @rpc("range.text", mutates=False)
 def _range_text(wb, p):
     return wb.get_range_text(p["sheet"], p["r1"], p["c1"], p["r2"], p["c2"], view=bool(p.get("view")))

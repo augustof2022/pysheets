@@ -386,6 +386,11 @@ def smart_eq(a: S, b: S) -> str:
     return f"({norm_key(a)} = {norm_key(b)})"
 
 
+def _smart_key(x: S) -> str:
+    """Text key for FILTER's "=": the normalised key, or the lower-cased text when that is blank."""
+    return f"coalesce(ps_normkey({x.sql}), chr(1) || coalesce(lower({x.sql}), ''))"
+
+
 def like_pattern(s: str) -> str:
     out = []
     i = 0
@@ -818,7 +823,19 @@ class Compiler:
             e = f"coalesce({exact_eq(a, b)}, FALSE)"
             return S(e if op == "=" else f"(NOT {e})", BOOL)
         self._smart_hits += 1
-        e = f"(coalesce({plain.sql}, FALSE) OR coalesce({smart_eq(a, b)}, FALSE))"
+        fa, fb = _FAMILY.get(a.typ), _FAMILY.get(b.typ)
+        if fa == fb and fa in ("n", "b", "d"):
+            # same kind of value: the normalised match is already part of the plain one
+            e = f"coalesce({plain.sql}, FALSE)"
+        elif a.typ == STR and b.typ == STR and not a.is_lit and not b.is_lit:
+            # One equality instead of "plain OR normalised", so a per-row FILTER over another
+            # range (FILTER(B:B, A:A=A2) as a column formula) runs as a hash join, not a nested
+            # loop over every pair of rows. Same result: equal text has equal normalised keys,
+            # and text that normalises to nothing (blank, spaces) compares lower-cased as before;
+            # a normalised key never starts with chr(1) (control characters are cleaned out).
+            e = f"({_smart_key(a)} = {_smart_key(b)})"
+        else:
+            e = f"(coalesce({plain.sql}, FALSE) OR coalesce({smart_eq(a, b)}, FALSE))"
         return S(e if op == "=" else f"(NOT {e})", BOOL)
 
     # ----------------------------------------------------------- reductions
