@@ -238,8 +238,19 @@ def _cell_set(wb, p):
 @rpc("range.set")
 def _range_set(wb, p):
     return wb.set_range(
-        p["sheet"], p["row"], p["col"], p["values"], label=p.get("label", "Paste"), view=bool(p.get("view"))
+        p["sheet"],
+        p["row"],
+        p["col"],
+        p["values"],
+        label=p.get("label", "Paste"),
+        view=bool(p.get("view")),
+        to=_to(p),
     )
+
+
+def _to(p) -> tuple[int, int] | None:
+    """Optional target selection (``r2``, ``c2``) that a paste repeats to fill."""
+    return (int(p["r2"]), int(p["c2"])) if p.get("r2") is not None and p.get("c2") is not None else None
 
 
 @rpc("range.clear")
@@ -265,7 +276,7 @@ def _range_text(wb, p):
 @rpc("range.paste")
 def _range_paste(wb, p):
     return wb.paste_internal(
-        p["sheet"], p["src"], p["row"], p["col"], p.get("mode", "all"), view=bool(p.get("view"))
+        p["sheet"], p["src"], p["row"], p["col"], p.get("mode", "all"), view=bool(p.get("view")), to=_to(p)
     )
 
 

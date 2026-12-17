@@ -743,12 +743,20 @@ class Workbook:
         values: list[list[Any]],
         label: str = "Paste",
         view: bool = False,
+        to: tuple[int, int] | None = None,
     ) -> dict:
         """Write a block of user input (e.g. a paste).  Formulas are allowed.  With ``view`` on a
-        filtered sheet, ``row`` is a visual row and each line goes to the next *visible* row."""
+        filtered sheet, ``row`` is a visual row and each line goes to the next *visible* row.
+        ``to`` = (last row, last col) of a selected target: when it is a whole multiple of the
+        block, the block is repeated to fill it (visible rows only on a filtered view)."""
         sh = self.sheet(sheet_id)
         if not values:
             return {"ok": True}
+        if to is not None:
+            h, w = len(values), max(len(r) for r in values)
+            tr, tc = _tiles(h, to[0] - row + 1), _tiles(w, to[1] - col + 1)
+            if tr > 1 or tc > 1:
+                values = [[*r, *([None] * (w - len(r)))] * tc for r in values] * tr
         if view and sh.view_table:
             rows = self._view_rows_from(sh, row, len(values))
             res = self._set_rows(sh, rows, col, values, label)
@@ -1665,17 +1673,43 @@ class Workbook:
         return {"tsv": "\n".join(lines), "rows": len(lines)}
 
     def paste_internal(
-        self, sheet_id: str, src: dict, row: int, col: int, mode: str = "all", view: bool = False
+        self,
+        sheet_id: str,
+        src: dict,
+        row: int,
+        col: int,
+        mode: str = "all",
+        view: bool = False,
+        to: tuple[int, int] | None = None,
     ) -> dict:
         """Paste a range copied inside the app: formulas shift, types are kept.  A source copied
         from a filtered view (``src["token"]``) holds only its visible rows; with ``view`` the
-        rows land on the visible rows starting at visual row ``row``."""
+        rows land on the visible rows starting at visual row ``row``.  ``to`` = (last row, last
+        col) of a selected target: when it is a whole multiple of the source, the source is
+        repeated to fill it (on a filtered view, only the visible rows in it)."""
         ssh = self.sheet(src["sheet"])
         sh = self.sheet(sheet_id)
         src_rows = self._clips.get(src.get("token") or "")
         if src_rows is None and src.get("view") and ssh.view_table:
             src_rows = self._view_rows(ssh, src["r1"], src["r2"])
         dst_view = bool(view and sh.view_table)
+        if to is not None:
+            rows = src_rows if src_rows is not None else list(range(src["r1"], min(src["r2"], ssh.nrows) + 1))
+            c2 = min(src["c2"], len(ssh.columns) - 1)
+            w = c2 - src["c1"] + 1
+            if rows and w > 0:
+                targets = self._view_rows(sh, row, to[0]) if dst_view else list(range(row, to[0] + 1))
+                tr, tc = _tiles(len(rows), len(targets)), _tiles(w, to[1] - col + 1)
+                if tr > 1 or tc > 1:
+                    dst_rows = targets if tr > 1 else targets[: len(rows)]
+                    if not dst_view and rows[0] != 0 and dst_rows and dst_rows[0] == 0:
+                        dst_rows = dst_rows[1:]  # data rows never land on the header row
+                        if tr > 1:
+                            tr = len(dst_rows) // len(rows)
+                            dst_rows = dst_rows[: tr * len(rows)]
+                    return self._paste_rows(
+                        ssh, sh, rows * tr, dst_rows, src["c1"], c2, col, mode, tiles_c=tc
+                    )
         if src_rows is not None or dst_view:
             if src_rows is None:
                 src_rows = list(range(src["r1"], min(src["r2"], ssh.nrows) + 1))
@@ -2231,8 +2265,10 @@ class Workbook:
         c2: int,
         col: int,
         mode: str,
+        tiles_c: int = 1,
     ) -> dict:
-        """Internal paste mapping source row ``src_rows[i]`` onto ``dst_rows[i]``."""
+        """Internal paste mapping source row ``src_rows[i]`` onto ``dst_rows[i]`` (a source row
+        may repeat, to tile it down a selection); ``tiles_c`` repeats the columns side by side."""
         pairs = list(zip(src_rows, dst_rows, strict=False))
         skipped = len(src_rows) - len(pairs)
         if not pairs:
@@ -2240,10 +2276,9 @@ class Workbook:
         w = c2 - c1 + 1
         cols = ssh.columns[c1 : c2 + 1]
         self._begin("Paste", self._rows_scope(sh, [d for _, d in pairs]))
-        self._ensure_cols(sh, col + w - 1)
+        self._ensure_cols(sh, col + w * tiles_c - 1)
         self._ensure_rows(sh, max(d for _, d in pairs))
         data = [(s, d) for s, d in pairs if s >= 1 and d >= 1]
-        dmap = dict(pairs)
         src_formulas = []
         if mode != "values":
             for f in self.formulas.values():
@@ -2257,14 +2292,15 @@ class Workbook:
                     src_formulas.append((f, fc))
         from .features import styles_in
 
-        style_runs = _pair_runs(pairs)
         src_styles = []
         if mode == "all":
-            for (sa, sb), (da, _db) in style_runs:
+            for (sa, sb), (da, db) in _copy_runs(pairs):
                 for st in styles_in(ssh, sa, sb, c1, c2):
-                    src_styles.append((st, da - sa))
+                    # a single source row repeated down da..db stretches to cover all of it
+                    src_styles.append((st, da - sa, (db - da) - (sb - sa)))
         m = self._rowmap([d for _, d in data], [s for s, _ in data]) if data else None
         tmp = f"__cp{next(self._tmp)}"
+        new_ids = []
         try:
             if m is not None:
                 self.con.execute(
@@ -2272,70 +2308,61 @@ class Workbook:
                     f"{', '.join('s.' + q(c.id) for c in cols)} FROM {q(ssh.table)} s JOIN {m} m ON m.src = s.__rid"
                 )
             for da, db in _runs([d for _, d in pairs]):
-                self._drop_formulas_in(sh, da, db, col, col + w - 1)
-            for s, d in pairs:
-                if s == 0:  # copied header
-                    self._write_cells(sh, d, col, [[c.name for c in cols]], ["VARCHAR"] * w)
-            if m is not None:
-                inside = f"__rid IN (SELECT rid FROM {m})"
-                for j, sc in enumerate(cols):
-                    dcol = sh.columns[col + j]
-                    target = self._prepare_col(sh, dcol, sc.duck, 0, 0, inside)
-                    srcexpr = f"s.{q(sc.id)}"
-                    if target.upper() == "VARCHAR" and sc.duck.upper() != "VARCHAR":
-                        srcexpr = txt(S(srcexpr, sc.typ))
-                    self.con.execute(
-                        f"UPDATE {q(sh.table)} AS t SET {q(dcol.id)} = CAST({srcexpr} AS {target}) "
-                        f"FROM {tmp} s WHERE t.__rid = s.dst"
-                    )
-                    if sc.fmt and not dcol.fmt:
-                        dcol.fmt = sc.fmt
-            dc = col - c1
-            new_ids = []
-            for f, fc in src_formulas:
-                tcol = sh.columns[fc + dc].id
-                if f.kind == "cell":
-                    if f.row in dmap:
-                        d = dmap[f.row]
+                self._drop_formulas_in(sh, da, db, col, col + w * tiles_c - 1)
+            for t in range(tiles_c):
+                tcol0 = col + t * w
+                for s, d in pairs:
+                    if s == 0:  # copied header
+                        self._write_cells(sh, d, tcol0, [[c.name for c in cols]], ["VARCHAR"] * w)
+                if m is not None:
+                    inside = f"__rid IN (SELECT rid FROM {m})"
+                    for j, sc in enumerate(cols):
+                        dcol = sh.columns[tcol0 + j]
+                        target = self._prepare_col(sh, dcol, sc.duck, 0, 0, inside)
+                        srcexpr = f"s.{q(sc.id)}"
+                        if target.upper() == "VARCHAR" and sc.duck.upper() != "VARCHAR":
+                            srcexpr = txt(S(srcexpr, sc.typ))
+                        self.con.execute(
+                            f"UPDATE {q(sh.table)} AS t SET {q(dcol.id)} = CAST({srcexpr} AS {target}) "
+                            f"FROM {tmp} s WHERE t.__rid = s.dst"
+                        )
+                        if sc.fmt and not dcol.fmt:
+                            dcol.fmt = sc.fmt
+                dc = tcol0 - c1
+                for f, fc in src_formulas:
+                    tcol = sh.columns[fc + dc].id
+                    if f.kind == "cell":
+                        covered = [(s, d) for s, d in pairs if s == f.row]
+                    else:
+                        end = f.row_end if f.row_end is not None else ssh.nrows
+                        ex = set(f.exceptions)
+                        covered = [(s, d) for s, d in data if f.row <= s <= end and s not in ex]
+                    for _src, (da, db) in _copy_runs(covered):
+                        # a formula's text is written for its first row; re-anchor it at ``da``
                         nf = Formula(
                             id=next(self._fid),
                             sheet_id=sh.id,
-                            row=d,
+                            row=da,
                             col_id=tcol,
-                            text=P.shift_formula(f.text, d - f.row, dc),
+                            text=P.shift_formula(f.text, da - f.row, dc),
+                            kind="column" if db > da else "cell",
+                            row_end=db if db > da else None,
                         )
                         self.formulas[nf.id] = nf
                         new_ids.append(nf.id)
-                    continue
-                end = f.row_end if f.row_end is not None else ssh.nrows
-                ex = set(f.exceptions)
-                covered = [(s, d) for s, d in data if f.row <= s <= end and s not in ex]
-                for _src, (da, db) in _pair_runs(covered):
-                    # a column formula's text is written for its first row; re-anchor it at ``da``
-                    nf = Formula(
-                        id=next(self._fid),
-                        sheet_id=sh.id,
-                        row=da,
-                        col_id=tcol,
-                        text=P.shift_formula(f.text, da - f.row, dc),
-                        kind="column" if db > da else "cell",
-                        row_end=db if db > da else None,
-                    )
-                    self.formulas[nf.id] = nf
-                    new_ids.append(nf.id)
-            for st, dr in src_styles:
-                st = dict(st)
-                st["r1"] += dr
-                st["r2"] = st["r2"] + dr if st.get("r2") is not None else None
-                st["c1"] += dc
-                st["c2"] += dc
-                sh.styles.append(st)
+                for st, dr, grow in src_styles:
+                    st = dict(st)
+                    st["r1"] += dr
+                    st["r2"] = st["r2"] + dr + grow if st.get("r2") is not None else None
+                    st["c1"] += dc
+                    st["c2"] += dc
+                    sh.styles.append(st)
         finally:
             self.con.execute(f"DROP TABLE IF EXISTS {tmp}")
             if m is not None:
                 self.con.execute(f"DROP TABLE IF EXISTS {m}")
         lo, hi = min(d for _, d in pairs), max(d for _, d in pairs)
-        self.recalc([(sh.id, col, col + w - 1, lo, hi)] + new_ids)
+        self.recalc([(sh.id, col, col + w * tiles_c - 1, lo, hi)] + new_ids)
         self._touch(sh)
         return {"ok": True, "rows": len(pairs), "skipped": skipped}
 
@@ -2803,6 +2830,19 @@ def _runs(rows: list[int]) -> list[tuple[int, int]]:
         else:
             out.append((r, r))
     return out
+
+
+def _tiles(n_src: int, n_dst: int) -> int:
+    """How many times a block of ``n_src`` repeats to fill ``n_dst`` (1 unless a whole multiple)."""
+    return n_dst // n_src if n_src > 0 and n_dst > n_src and n_dst % n_src == 0 else 1
+
+
+def _copy_runs(pairs: list[tuple[int, int]]) -> list[tuple[tuple[int, int], tuple[int, int]]]:
+    """Like _pair_runs, but one source row repeated onto consecutive rows is a single run."""
+    if len(pairs) > 1 and all(s == pairs[0][0] for s, _ in pairs):
+        s = pairs[0][0]
+        return [((s, s), r) for r in _runs([d for _, d in pairs])]
+    return _pair_runs(pairs)
 
 
 def _pair_runs(pairs: list[tuple[int, int]]) -> list[tuple[tuple[int, int], tuple[int, int]]]:
