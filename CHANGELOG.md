@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.10
 - **Save As works again:** saving from the desktop app stopped with "CSV (comma-separated) (*.csv) is not a valid file filter" and no save dialog appeared. The dialog now opens and every format (PySheets, Excel, CSV, TSV, Parquet, JSON) can be chosen.
 
 ## 0.5.9
