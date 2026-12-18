@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.12
 - **Send to another file:** the new **Send** button on the toolbar copies this tab, the tabs you choose or every tab into a file on your computer, without opening it. Turn on **Only filtered rows** to send just what the filters show. A PySheets or Excel workbook gets them as new tabs (or replaces the tab with the same name); its other tabs are kept, so when you open it the data is there. A CSV, TSV, Parquet or JSON file gets the rows added at the end, with columns matched by header, or its contents replaced. Choose an existing file or create a new one; recent destinations are a click away. Also on the tab menu, and in the status bar when a filter is on.
 - **Pull from a file:** the new **Pull** button brings data in from any file PySheets can open (PySheets, Excel, CSV, TSV, Parquet, JSON, SQLite, DuckDB). Pick the tab, or several to stack them, tick the columns you want, add conditions per column (is, is any of, contains, greater than, between, empty…) and watch the preview. The rows go into a new tab or an existing one. The tab stays linked: **Refresh** pulls again with the same settings, PySheets offers it when the file changes, and columns you add next to the data are kept. Right-click the tab → **Edit pull…** to change the columns or conditions.
 - The toolbar's text buttons fold to icons when the window is narrow, so Export stays in view.
