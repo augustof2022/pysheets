@@ -122,7 +122,7 @@ export async function saveWorkbookAs(prefer?: SaveFormat) {
   await saveTo(path, fmt, { announce: true });
 }
 
-function revealPath(path?: string) {
+export function revealPath(path?: string) {
   rpc("paths.reveal", path ? { path } : {}).catch((e) => toast(e instanceof Error ? e.message : String(e), "error"));
 }
 

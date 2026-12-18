@@ -1,5 +1,7 @@
 import {
   AlignCenter,
+  FileInput,
+  Send,
   ClipboardCheck,
   Link2,
   BookOpen,
@@ -67,6 +69,8 @@ const MAP: Record<string, LucideIcon> = {
   chart: BarChart3,
   bold: Bold,
   link: Link2,
+  send: Send,
+  pull: FileInput,
   "book-open": BookOpen,
   "refresh-cw": RefreshCw,
   sigma: Sigma,

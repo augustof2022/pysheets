@@ -1,4 +1,4 @@
-import { Cloud, Command, Moon, Plus, Sun, X, ChevronDown, Sheet as SheetIcon, AlertTriangle, CheckCircle2, Info as InfoIcon, Loader2, FunctionSquare, Link2, FilePlus, Download, ListFilter } from "lucide-react";
+import { Cloud, Command, Moon, Plus, Sun, X, ChevronDown, Sheet as SheetIcon, AlertTriangle, CheckCircle2, Info as InfoIcon, Loader2, FunctionSquare, Link2, FilePlus, Download, ListFilter, FileInput, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as A from "../actions";
 import { autoNumber } from "../format";
@@ -228,7 +228,9 @@ export function SheetTabs() {
         { label: "Rename", icon: "type", run: () => (setName(s.name), setRenaming(id)) },
         { label: "Duplicate", icon: "copy", run: () => call("sheet.duplicate", { sheet: id }) },
         { label: "Export this tab…", icon: "download", run: () => (selectSheet(id), useApp.setState({ dialog: "export", dialogProps: { scope: "sheet" } })) },
+        { label: "Send to another file…", icon: "send", run: () => (selectSheet(id), A.openSend({ sheet: id })) },
         ...(s.query ? [{ label: "Edit query…", icon: "query", run: () => (selectSheet(id), A.openQuery(id)) }] : []),
+        ...(s.link?.kind === "pull" ? [{ label: "Edit pull…", icon: "pull", run: () => (selectSheet(id), A.openPull(id)) }] : []),
         { divider: true },
         { label: "Move left", icon: "chevron-right", disabled: sheets[0]?.id === id, run: () => call("sheet.move", { sheet: id, index: sheets.findIndex((t) => t.id === id) - 1 }) },
         { label: "Move right", icon: "chevron-right", disabled: sheets[sheets.length - 1]?.id === id, run: () => call("sheet.move", { sheet: id, index: sheets.findIndex((t) => t.id === id) + 1 }) },
@@ -293,6 +295,8 @@ export function SheetTabs() {
               <span className="tab-badge">⊞</span>
             ) : s.query ? (
               <ListFilter size={13} className="tab-icon" data-tip="Made by Query tabs" data-tip-desc="Data → Edit query… changes and updates it" />
+            ) : s.link?.kind === "pull" ? (
+              <FileInput size={13} className="tab-icon linked" data-tip={`Pulls from ${s.link.book}`} data-tip-desc={`Refresh pulls again. Right-click → Edit pull… changes the columns and filters. ${s.link.path ?? ""}`} />
             ) : s.link?.kind === "file" ? (
               <Link2 size={13} className="tab-icon linked" data-tip={`Linked to ${s.link.book}`} data-tip-desc={s.link.path} />
             ) : s.link ? (
@@ -410,6 +414,9 @@ export function StatusBar() {
           </button>
           <button className="btn ghost sm" onClick={() => A.exportFiltered()} data-tip="Save the rows the filter shows as CSV, Excel, …">
             <Download size={14} /> Export
+          </button>
+          <button className="btn ghost sm" onClick={() => A.openSend({ visible: true })} data-tip="Add the rows the filter shows to another PySheets, Excel or CSV file">
+            <Send size={14} /> Send
           </button>
         </span>
       )}

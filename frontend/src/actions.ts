@@ -624,7 +624,7 @@ export async function refreshLinked(sheet?: string) {
     toast("This sheet isn't linked to a file or Google Sheets", "info");
     return;
   }
-  const fromFile = sh.link.kind === "file";
+  const fromFile = sh.link.kind === "file" || sh.link.kind === "pull";
   const r = await call<{ rows?: number | Record<string, number> }>("links.refresh", { sheet: sh.id }, { label: fromFile ? `Refreshing from ${sh.link.book}` : "Refreshing from Google Sheets" });
   if (r) {
     const rows = typeof r.rows === "number" ? r.rows : Object.values(r.rows || {}).reduce((a, b) => a + b, 0);
@@ -721,6 +721,17 @@ export function openQuery(sheetId?: string) {
   const sh = sheetId ? useApp.getState().info?.sheets.find((s) => s.id === sheetId) : currentSheet();
   if (sh?.query) openPanel("query", { target: sh.id });
   else openPanel("query", { sources: sh ? [sh.id] : [], nonce: Date.now() });
+}
+
+/** Toolbar > Pull; with a tab that pulls from a file, edits its settings. */
+export function openPull(sheetId?: string) {
+  const sh = sheetId ? useApp.getState().info?.sheets.find((s) => s.id === sheetId) : undefined;
+  openDialog("pull", sh?.link?.kind === "pull" ? { target: sh.id } : {});
+}
+
+/** Toolbar > Send: this tab (or `opts.sheet`), optionally only the rows its filter shows. */
+export function openSend(opts: { sheet?: string; visible?: boolean; scope?: "sheet" | "pick" | "all" } = {}) {
+  openDialog("send", opts);
 }
 
 export function openImport() {
