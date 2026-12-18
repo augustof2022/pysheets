@@ -9,10 +9,12 @@ import { AboutDialog } from "./About";
 import { DocsDialog } from "./Docs";
 import { GoogleDialog } from "./GoogleDialog";
 import { LinkDialog } from "./LinkDialog";
+import { PullDialog } from "./PullDialog";
+import { SendDialog } from "./SendDialog";
 import { MatchDialog } from "./MatchDialog";
 import { KeepFormatDialog, SaveAsDialog } from "./SaveDialogs";
 
-export function Shell({ title, sub, children, footer, wide }: { title: string; sub?: string; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean }) {
+export function Shell({ title, sub, children, footer, wide, className = "" }: { title: string; sub?: string; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean; className?: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeDialog();
     window.addEventListener("keydown", onKey);
@@ -20,7 +22,7 @@ export function Shell({ title, sub, children, footer, wide }: { title: string; s
   }, []);
   return (
     <div className="overlay fade-in" onMouseDown={closeDialog}>
-      <div className={`dialog scale-in ${wide ? "wide" : ""}`} onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`dialog scale-in ${wide ? "wide" : ""} ${className}`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="dialog-head">
           <div>
             <h2>{title}</h2>
@@ -660,5 +662,7 @@ export function Dialogs() {
   if (d === "match") return <MatchDialog />;
   if (d === "keepformat") return <KeepFormatDialog />;
   if (d === "saveas") return <SaveAsDialog />;
+  if (d === "send") return <SendDialog />;
+  if (d === "pull") return <PullDialog />;
   return null;
 }

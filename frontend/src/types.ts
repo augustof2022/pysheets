@@ -141,7 +141,21 @@ export interface SheetInfo {
   version: number;
   row_height: number;
   source: string | null;
-  link: { kind: string; tab?: string; refreshed_at?: string; rows?: number; sources?: number; group?: string; spreadsheet_id?: string; path?: string; book?: string } | null;
+  link: {
+    kind: string;
+    tab?: string;
+    refreshed_at?: string;
+    rows?: number;
+    sources?: number;
+    group?: string;
+    spreadsheet_id?: string;
+    path?: string;
+    book?: string;
+    /** kind "pull": the file's tabs it reads, its header setting and the columns / conditions */
+    tabs?: string[];
+    header?: boolean | null;
+    spec?: Omit<QuerySpec, "sources" | "ran_version">;
+  } | null;
   formulas: FormulaCell[];
 }
 

@@ -369,6 +369,10 @@ def refresh(wb: Workbook, sheet_id: str, client: GoogleClient | None = None) -> 
         return {"sheets": [sh.id], "rows": len(rows)}
     if kind == "file":
         return refresh_file(wb, sh, link)
+    if kind == "pull":
+        from .transfer import refresh_pull
+
+        return refresh_pull(wb, sh, link)
     if kind in ("gsheet_consolidate", "gsheet_log"):
         group = link["group"]
         spec = None
@@ -414,7 +418,7 @@ def describe_link(link: dict | None) -> dict[str, Any] | None:
         return None
     out = {
         k: link.get(k)
-        for k in ("kind", "tab", "refreshed_at", "rows", "sources", "spreadsheet_id", "path", "book")
+        for k in ("kind", "tab", "tabs", "refreshed_at", "rows", "sources", "spreadsheet_id", "path", "book")
     }
     return out
 
@@ -527,14 +531,14 @@ def refresh_file(wb: Workbook, sh: Sheet, link: dict) -> dict:
 
 
 def stale_file_links(wb: Workbook) -> list[str]:
-    """Linked-file sheets whose source changed on disk since the last refresh."""
+    """Linked-file and pulled sheets whose source changed on disk since the last refresh."""
     import os
 
     out = []
     with wb.lock:
         for s in wb.sheets:
             ln = s.link or {}
-            if ln.get("kind") == "file":
+            if ln.get("kind") in ("file", "pull"):
                 try:
                     if os.path.getmtime(ln["path"]) > float(ln.get("mtime") or 0) + 0.5:
                         out.append(s.id)

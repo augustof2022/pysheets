@@ -9,6 +9,7 @@ import {
   ChevronDown,
   CopyCheck,
   Download,
+  FileInput,
   Filter,
   Italic,
   Paintbrush,
@@ -23,6 +24,7 @@ import {
   TableCellsMerge,
   Grid2x2,
   RefreshCw,
+  Send,
   SquareTerminal,
   Underline,
   Undo2,
@@ -79,10 +81,10 @@ function tipDesc(tip: string): string | undefined {
   return TIP_DESC[tip.replace(/\s*\(.*\)\s*$/, "")];
 }
 
-function Btn(props: { tip: string; desc?: string; onClick: () => void; active?: boolean; disabled?: boolean; children: React.ReactNode; wide?: boolean }) {
+function Btn(props: { tip: string; desc?: string; onClick: () => void; active?: boolean; disabled?: boolean; children: React.ReactNode; wide?: boolean; className?: string }) {
   return (
     <button
-      className={`tb-btn ${props.active ? "on" : ""} ${props.wide ? "wide" : ""}`}
+      className={`tb-btn ${props.active ? "on" : ""} ${props.wide ? "wide" : ""} ${props.className ?? ""}`}
       data-tip={props.tip}
       data-tip-desc={props.desc ?? tipDesc(props.tip)}
       aria-label={props.tip}
@@ -335,9 +337,9 @@ export default function Toolbar() {
         </span>
       </Btn>
       <div className="tb-sep" />
-      <Btn tip="Pivot table" onClick={A.openPivot} wide>
+      <Btn tip="Pivot table" onClick={A.openPivot} wide className="tb-c2">
         <Table2 size={16} />
-        <span>Pivot</span>
+        <span className="tb-label">Pivot</span>
       </Btn>
       <Btn tip="Conditional formatting" onClick={() => openPanel("cf")}>
         <Palette size={17} />
@@ -357,17 +359,28 @@ export default function Toolbar() {
       <div className="tb-flex" />
       {sheet?.link && (
         <button
-          className="btn ghost sm refresh-btn"
-          data-tip={sheet.link.kind === "file" ? `Refresh from ${sheet.link.book}` : "Refresh from Google Sheets"}
+          className="btn ghost sm refresh-btn tb-c2"
+          aria-label="Refresh"
+          data-tip={sheet.link.kind === "file" || sheet.link.kind === "pull" ? `Refresh from ${sheet.link.book}` : "Refresh from Google Sheets"}
           data-tip-desc={`Pull the latest data into this linked sheet${sheet.link.refreshed_at ? ` · last refreshed ${sheet.link.refreshed_at.replace("T", " ")}` : ""}`}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => A.refreshLinked()}
         >
-          <RefreshCw size={15} className={busy ? "spin" : ""} /> Refresh
+          <RefreshCw size={15} className={busy ? "spin" : ""} />
+          <span className="tb-label">Refresh</span>
         </button>
       )}
-      <button className="btn ghost sm" data-tip={`Import (${MOD}+O)`} data-tip-desc="Open CSV, Excel, Parquet, JSON or a database" onMouseDown={(e) => e.preventDefault()} onClick={openFile}>
-        <Upload size={15} /> Import
+      <button className="btn ghost sm tb-c1" aria-label="Pull from a file" data-tip="Pull from a file" data-tip-desc="Bring in a tab from another file: pick the columns, filter the rows" onMouseDown={(e) => e.preventDefault()} onClick={() => A.openPull()}>
+        <FileInput size={15} />
+        <span className="tb-label">Pull</span>
+      </button>
+      <button className="btn ghost sm tb-c1" aria-label="Send to another file" data-tip="Send to another file" data-tip-desc="Add this tab, chosen tabs or the filtered rows to a PySheets, Excel or CSV file" onMouseDown={(e) => e.preventDefault()} onClick={() => A.openSend()}>
+        <Send size={15} />
+        <span className="tb-label">Send</span>
+      </button>
+      <button className="btn ghost sm tb-c2" aria-label="Import" data-tip={`Import (${MOD}+O)`} data-tip-desc="Open CSV, Excel, Parquet, JSON or a database" onMouseDown={(e) => e.preventDefault()} onClick={openFile}>
+        <Upload size={15} />
+        <span className="tb-label">Import</span>
       </button>
       <button className="btn primary sm" data-tip={`Export (${MOD}+Shift+E)`} data-tip-desc="Save a tab or the whole workbook as Excel, CSV, Parquet or SQL" onMouseDown={(e) => e.preventDefault()} onClick={exportDialog}>
         <Download size={15} /> Export

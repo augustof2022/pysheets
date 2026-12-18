@@ -14,6 +14,7 @@ from .engine import features as F
 from .engine import io as IO
 from .engine import links as L
 from .engine import query as QY
+from .engine import transfer as T
 from .engine.workbook import EngineError, Workbook
 from .formula.compiler import ALL_FUNCTIONS, FormulaError
 from .formula.parser import FormulaSyntaxError
@@ -881,6 +882,77 @@ def _files_link(wb, p):
 @rpc("files.stale", mutates=False, lock=False)
 def _files_stale(wb, p):
     return {"sheets": L.stale_file_links(wb)}
+
+
+# ------------------------------------------------- send to / pull from another file
+
+
+@rpc("send.info", mutates=False, lock=False)
+def _send_info(wb, p):
+    return T.send_info(p["path"])
+
+
+@rpc("send.run", mutates=False, lock=False)
+def _send_run(wb, p):
+    """Write tabs (or the rows their filters show) into another file, as new tabs or rows."""
+    return T.send(
+        wb,
+        p["path"],
+        p.get("sheets") or ([p["sheet"]] if p.get("sheet") else []),
+        visible_only=bool(p.get("visible")),
+        mode=p.get("mode"),
+        name=p.get("name"),
+    )
+
+
+@rpc("transfer.recent", mutates=False, lock=False)
+def _transfer_recent(wb, p):
+    return {"send": T.recent("send"), "pull": T.recent("pull")}
+
+
+@rpc("transfer.forget", mutates=False, lock=False)
+def _transfer_forget(wb, p):
+    return {"items": T.forget(p["kind"], p["path"])}
+
+
+def _pull_args(p) -> tuple[str, list[str], bool | None]:
+    return p["path"], list(p.get("tabs") or []), p.get("header")
+
+
+@rpc("pull.tabs", mutates=False, lock=False)
+def _pull_tabs(wb, p):
+    return T.pull_tabs(p["path"])
+
+
+@rpc("pull.fields", mutates=False, lock=False)
+def _pull_fields(wb, p):
+    path, tabs, header = _pull_args(p)
+    return T.pull_fields(wb, path, tabs, header)
+
+
+@rpc("pull.values", mutates=False, lock=False)
+def _pull_values(wb, p):
+    path, tabs, header = _pull_args(p)
+    return T.pull_values(wb, path, tabs, p["field"], p.get("search", ""), p.get("limit", 500), header)
+
+
+@rpc("pull.preview", mutates=False, lock=False)
+def _pull_preview(wb, p):
+    path, tabs, header = _pull_args(p)
+    return T.pull_preview(wb, path, tabs, p.get("spec"), p.get("limit", 50), header)
+
+
+@rpc("pull.run", lock=False)
+def _pull_run(wb, p):
+    path, tabs, header = _pull_args(p)
+    return T.pull_run(
+        wb, path, tabs, p.get("spec"), p.get("dest"), header=header, linked=p.get("linked", True)
+    )
+
+
+@rpc("pull.close", mutates=False, lock=False)
+def _pull_close(wb, p):
+    return T.pull_close(wb, p.get("path"))
 
 
 @rpc("links.refresh", lock=False)

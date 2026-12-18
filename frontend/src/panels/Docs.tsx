@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   ArrowUpCircle,
   BookOpen,
   Cloud,
@@ -146,6 +147,7 @@ const SECTIONS: Section[] = [
             ["Database servers", <span key="db">PostgreSQL, MySQL, SQL Server… through <b>File → Import from database…</b> with a connection URL (e.g. <C>postgresql://user:pass@host/db</C>) and a table or SQL query.</span>],
             [".pysheets", "Opens a saved PySheets workbook with all its tabs, formulas, formats, rules, links and scripts."],
             ["Google Sheets", <span key="g">See <a onClick={() => go("google")}>Google Sheets</a>: linked data you can refresh.</span>],
+            ["Part of a file", <span key="p">Only some columns or the rows that meet conditions: <a onClick={() => go("transfer")}>Pull from a file</a>.</span>],
           ]}
         />
         <h3>Use another file in formulas</h3>
@@ -162,6 +164,64 @@ const SECTIONS: Section[] = [
         </ul>
         <Tip>
           Importing several files at once puts each into its own tab. If a column mixes numbers and text it is stored as text; formulas still treat numeric-looking text as numbers.
+        </Tip>
+      </>
+    ),
+  },
+  {
+    id: "transfer",
+    title: "Send & pull between files",
+    icon: ArrowLeftRight,
+    keywords: "send pull transfer another file copy tab tabs filtered rows append add rows csv tsv excel xlsx pysheets new tab linked refresh columns fields conditions filter part edit pull",
+    body: () => (
+      <>
+        <p>
+          <b>Send</b> and <b>Pull</b> on the toolbar move data between this workbook and other files on this computer, without opening them.
+        </p>
+        <h3>Send tabs to another file</h3>
+        <p>
+          <b>Send</b> (also right-click a tab → <b>Send to another file…</b>, or <b>Send</b> in the status bar when a filter is on) copies this tab, the tabs you choose or every tab into a file. Turn on <b>Only filtered rows</b> to send just the rows the filters
+          show. Choose an existing file, or <b>New file…</b>; files you sent to recently are listed for one click.
+        </p>
+        <Table
+          head={["Send to", "What happens"]}
+          rows={[
+            [".pysheets", "Each tab is added as a new tab, with its number formats, widths and colors. Formulas are sent as their values. Open that workbook and the tabs are there."],
+            ["Excel (.xlsx .xlsm)", "Each tab is added as a new tab (bold, frozen header row); the file's other tabs are kept. Close the file in Excel first. Charts, pictures and slicers in it may be lost when PySheets rewrites it."],
+            ["CSV, TSV, Parquet, JSON", <span key="t">One table per file, so one tab at a time. <b>Add rows at the end</b> lines columns up by header (case and spaces don't matter) and adds missing ones at the right; rows already in the file are not touched. Or <b>Replace its contents</b>.</span>],
+          ]}
+        />
+        <ul className="dlist">
+          <li>
+            <b>Add as new tab</b> never overwrites: if the name is taken the tab is called e.g. <C>Sales (2)</C>. <b>Replace the tab with the same name</b> swaps in the new data; formulas in that file that use the tab see it.
+          </li>
+          <li>Sending makes a copy: later changes here are not sent until you send again. If the other workbook is open in another PySheets window, close it there first.</li>
+        </ul>
+        <h3>Pull from another file</h3>
+        <Steps
+          items={[
+            <span key="1">
+              Click <b>Pull</b> and choose the file: PySheets, Excel, CSV, TSV, Parquet, JSON, SQLite or DuckDB.
+            </span>,
+            <span key="2">
+              Pick the tab (or table). Pick several to stack them into one list: columns with the same header line up, and a <b>Source tab</b> column says where each row came from.
+            </span>,
+            <span key="3">Tick the columns you want; drag them to change the order.</span>,
+            <span key="4">
+              Under <b>Only rows where</b>, add conditions per column: <i>is</i>, <i>is any of</i> (tick values from a list), <i>contains</i>, <i>is greater than</i>, <i>is between</i>, <i>is empty</i>… Rows must meet all of them, or any.
+            </span>,
+            <span key="5">Optionally sort and remove duplicate rows. The preview shows the result as you go.</span>,
+            <span key="6">
+              Put the rows in a <b>New tab</b>, or replace an existing tab's data or add them below it, and click <b>Pull</b>.
+            </span>,
+          ]}
+        />
+        <p>
+          The tab stays linked to the file (arrow-into-file icon on the tab): <b>Refresh</b> pulls again with the same settings, and PySheets offers to when the file changes. Columns and formulas you add next to the pulled data are kept. Right-click the tab →{" "}
+          <b>Edit pull…</b> changes the columns or conditions; turn off <b>Keep linked</b> for a one-time copy.
+        </p>
+        <Tip>
+          <b>Import</b> opens a whole file; <b>File → Use another file in formulas…</b> adds whole tabs as linked tabs; <b>Pull</b> brings in only the columns and rows you choose. To combine tabs of this workbook the same way, use <b>Data → Query tabs…</b>.
         </Tip>
       </>
     ),

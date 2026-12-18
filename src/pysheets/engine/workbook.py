@@ -118,6 +118,7 @@ class Workbook:
         self.scripts: list[dict] = []  # Python scripts saved with the workbook
         self.custom_functions: dict[str, dict] = {}  # @ps.function definitions (DuckDB UDFs)
         self._scripting = None
+        self._pull_stages: dict = {}  # files read in by the Pull dialog (see transfer.py), by path
 
     @property
     def scripting(self):
@@ -2831,6 +2832,10 @@ class Workbook:
             raise EngineError(msg)
 
     def close(self):
+        if self._pull_stages:
+            from .transfer import pull_close
+
+            pull_close(self)
         for meta in list(self.custom_functions.values()):
             try:
                 self.flush()

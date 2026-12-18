@@ -380,6 +380,25 @@ kbd {
   min-height: 42px;
   overflow-x: auto;
   scrollbar-width: none;
+  container: toolbar / inline-size;
+}
+/* when the toolbar runs out of room its text buttons fold to icons (the tooltips still name them) */
+@container toolbar (max-width: 1600px) {
+  .toolbar .tb-c1 .tb-label {
+    display: none;
+  }
+  .toolbar .btn.tb-c1 {
+    padding: 0 8px;
+  }
+}
+@container toolbar (max-width: 1500px) {
+  .toolbar .tb-c2 .tb-label {
+    display: none;
+  }
+  .toolbar .btn.tb-c2,
+  .toolbar .tb-btn.tb-c2 {
+    padding: 0 8px;
+  }
 }
 .tb-btn {
   height: 32px;
@@ -3831,6 +3850,144 @@ select:focus,
 }
 .link-form .note code {
   font: 12px var(--mono);
+}
+/* ---------------------------------------------------------------- send / pull */
+.dialog.xwide {
+  width: min(1120px, 96vw);
+  max-height: 90vh;
+}
+/* the pull dialog is drawn again when another file is chosen: no second entrance */
+.dialog.still,
+.overlay:has(> .dialog.still) {
+  animation: none;
+}
+.pull-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.pull-main,
+.pull-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.pull-side {
+  position: sticky;
+  top: 0;
+}
+.pull-side .preview.small .preview-scroll {
+  max-height: 46vh;
+}
+@media (max-width: 880px) {
+  .pull-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pull-side {
+    position: static;
+  }
+}
+.pull-empty {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 16px 18px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.pull-empty svg {
+  flex: none;
+  opacity: 0.55;
+}
+.preview-placeholder {
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 48px 16px;
+  text-align: center;
+  font-size: 13px;
+}
+.recent-files {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.recent-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 6px 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background var(--dur-fast);
+}
+.recent-file + .recent-file {
+  border-top: 1px solid var(--border);
+}
+.recent-file:hover,
+.recent-file:focus-visible {
+  background: var(--surface-2);
+  outline: none;
+}
+.recent-file b,
+.recent-file span,
+.recent-file small {
+  white-space: nowrap;
+}
+.recent-file small[title] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recent-file svg {
+  flex: none;
+}
+.chip-note {
+  font-size: 10.5px;
+  font-weight: 600;
+  opacity: 0.7;
+}
+.send-tabs .chip {
+  cursor: default;
+}
+.chip.warn {
+  border-color: color-mix(in srgb, var(--warning) 55%, transparent);
+  color: var(--warning);
+}
+.col-match {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+.col-match-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.col-match-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.col-match-row.new > span:first-child {
+  font-weight: 600;
+}
+.col-match small {
+  margin-top: 4px;
 }
 /* ---------------------------------------------------------------- key match check */
 .match-dialog {

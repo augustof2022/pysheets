@@ -409,8 +409,8 @@ def _fill(wb: Workbook, sh: Sheet, raw: str, cols: list[Column]):
     )
 
 
-def _write_new(wb: Workbook, p: Plan, raw: str, n: int, name: str | None) -> Sheet:
-    wb._begin("Query tabs", [])
+def _write_new(wb: Workbook, p: Plan, raw: str, n: int, name: str | None, label: str = "Query tabs") -> Sheet:
+    wb._begin(label, [])
     sid = wb._new_sheet_id()
     sh = Sheet(
         id=sid,
@@ -433,10 +433,10 @@ def _write_new(wb: Workbook, p: Plan, raw: str, n: int, name: str | None) -> She
     return sh
 
 
-def _write_replace(wb: Workbook, p: Plan, raw: str, n: int, sh: Sheet) -> Sheet:
+def _write_replace(wb: Workbook, p: Plan, raw: str, n: int, sh: Sheet, label: str = "Query tabs") -> Sheet:
     """The tab's rows and columns become the result.  Columns with the same header keep their
     width, number format, filter and rules; formulas on the tab are removed (Undo restores)."""
-    wb._begin("Query tabs", [(sh.id, "table")])
+    wb._begin(label, [(sh.id, "table")])
     for fid in [f.id for f in wb.formulas.values() if f.sheet_id == sh.id]:
         del wb.formulas[fid]
     old: dict[str, Column] = {}
@@ -470,12 +470,12 @@ def _write_replace(wb: Workbook, p: Plan, raw: str, n: int, sh: Sheet) -> Sheet:
     return sh
 
 
-def _write_append(wb: Workbook, p: Plan, raw: str, n: int, sh: Sheet) -> Sheet:
+def _write_append(wb: Workbook, p: Plan, raw: str, n: int, sh: Sheet, label: str = "Query tabs") -> Sheet:
     """Rows go below the tab's data.  Columns are matched by header; a result column the tab
     lacks goes into the first empty unnamed column, or a new column at the right."""
     from .io import _last_used_row
 
-    wb._begin("Query tabs", [(sh.id, "table")])
+    wb._begin(label, [(sh.id, "table")])
     last = _last_used_row(wb, sh, len(sh.columns))
     counts = [0] * len(sh.columns)
     if sh.columns and sh.nrows:
